@@ -10791,6 +10791,7 @@
   "6984eaf8ef935d1e": "Déplacer le fil",
   "66e4b3e778f6dc5b": ["Déplacer vers ", ["machine"]],
   "5c22704c8f35eb62": "Continuer sur une autre machine",
+  "fe2b2fb52497abdd": "Le fil est déplacé avec sa conversation. Cette copie passe en lecture seule.",
   "f174b5d3c91658f9": "Le fil est déplacé avec sa conversation et son code, y compris les commits non poussés et les modifications non commitées. Cette copie passe en lecture seule.",
   "619892264737e0aa": "Interrogation des machines associées…",
   "560be3ec0622a04c": "en cours",
@@ -11622,6 +11623,8 @@
       }
     ]
   ],
+  "f56ef0798575e4fa": "Seule la conversation est déplacée",
+  "7c2fbd2f6bce2279": "Le dossier de ce fil n'est pas un dépôt Git, ses fichiers restent donc sur cette machine.",
   "ef55c7c0c9d77ed5": [
     [
       "count",
@@ -23196,8 +23199,6 @@
   "3c308ae0ad70a2b1": "Faites un clic droit sur un fil pour l’ouvrir dans sa propre fenêtre.",
   "d5955ff43dc976f4": "Fenêtres de fil détachées",
   "0419a86dcbff1088": "beta popout détacher flottante indépendante fil fenêtre",
-  "670bde2b69883876": "Seule la conversation est déplacée. Le dossier de ce fil n'est pas un dépôt Git, ses fichiers restent donc sur cette machine.",
   "9e490c422f09536f": "Déplacer la conversation",
-  "db14a08b474a3692": ["Déplacer la conversation vers ", ["machine"]],
-  "9e2bf7e9eecb6e62": "Seule la conversation est déplacée. Le dossier de ce fil n'est pas un dépôt Git, ses fichiers restent donc sur cette machine. Cette copie passe en lecture seule."
+  "db14a08b474a3692": ["Déplacer la conversation vers ", ["machine"]]
 }
