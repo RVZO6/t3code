@@ -175,6 +175,8 @@ export class HandoffGit extends Context.Service<
       /** A new subagent checkout, or a branch carried by a previous move. */
       readonly extras?: ReadonlyArray<Pick<HandoffExtra, "branch" | "cwd">>;
     }) => Effect.Effect<HandoffPackage, HandoffGitError>;
+    /** Whether `cwd` is in a Git checkout with a commit, which `pack` needs. */
+    readonly hasCommit: (cwd: string) => Effect.Effect<boolean>;
     /**
      * Applies a package in `repoRoot`: a new worktree at `worktreePath` on its
      * branch, with the working tree as it was. Nothing is left behind on failure.
@@ -2327,7 +2329,10 @@ const make = Effect.gen(function* () {
     );
   });
 
-  return HandoffGit.of({ pack, apply });
+  const hasCommit: HandoffGit["Service"]["hasCommit"] = (cwd) =>
+    ok(cwd, ["rev-parse", "--verify", "HEAD"]).pipe(Effect.orElseSucceed(() => false));
+
+  return HandoffGit.of({ pack, apply, hasCommit });
 });
 
 export const layer = Layer.effect(HandoffGit, make);

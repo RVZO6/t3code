@@ -13713,5 +13713,8 @@
   "58e50732a57c3e94": "Removed when you sign out of T3 Connect or switch accounts.",
   "5a6ecd53c23f1ef1": [["address"], " · paired directly"],
   "d26940b4c84bc412": "Could not pair directly",
-  "cf60d69dc03bf548": "This route changed or was removed while pairing."
+  "cf60d69dc03bf548": "This route changed or was removed while pairing.",
+  "85d7873d5627bfa2": "Only the conversation moves. This thread's folder is not a Git repository, so its files stay on this machine.",
+  "024e8e74fe3b6cd9": "Move conversation",
+  "670bde2b69883876": "Only the conversation moves. This thread's folder is not a Git repository, so its files stay on this machine."
 }

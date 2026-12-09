@@ -13966,5 +13966,8 @@
   "58e50732a57c3e94": "Wird entfernt, wenn du dich von T3 Connect abmeldest oder das Konto wechselst.",
   "5a6ecd53c23f1ef1": [["address"], " · direkt gekoppelt"],
   "d26940b4c84bc412": "Direkte Kopplung fehlgeschlagen",
-  "cf60d69dc03bf548": "Diese Route wurde während der Kopplung geändert oder entfernt."
+  "cf60d69dc03bf548": "Diese Route wurde während der Kopplung geändert oder entfernt.",
+  "85d7873d5627bfa2": "Nur die Unterhaltung zieht um. Der Ordner dieses Threads ist kein Git-Repository, daher bleiben seine Dateien auf diesem Rechner.",
+  "024e8e74fe3b6cd9": "Unterhaltung verschieben",
+  "670bde2b69883876": "Nur die Unterhaltung zieht um. Der Ordner dieses Threads ist kein Git-Repository, daher bleiben seine Dateien auf diesem Rechner."
 }

@@ -38,6 +38,7 @@ import { ProjectToolkit } from "../../mcp/toolkits/project/tools.ts";
 import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
+import * as ManagedProjectFolders from "../../project/ManagedProjectFolders.ts";
 import * as ProjectService from "../../project/ProjectService.ts";
 import * as RepositoryIdentityResolver from "../../project/RepositoryIdentityResolver.ts";
 import { forkParked } from "../../serverActivation.ts";
@@ -94,6 +95,8 @@ export class ThreadHandoff extends Context.Service<
       readonly environmentId: EnvironmentId;
       readonly projectId?: ProjectId | undefined;
       readonly turnItemId?: TurnItemId | undefined;
+      /** The user accepted that a folder outside Git moves without its files. */
+      readonly conversationOnly?: boolean | undefined;
     }) => Effect.Effect<OrchestrationV2ThreadHandoff, ThreadHandoffError>;
     /** Declines the request `turnItemId`, or cancels a move still waiting for its turn to end. */
     readonly cancel: (input: {
@@ -188,6 +191,7 @@ const make = Effect.gen(function* () {
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const projects = yield* ProjectService.ProjectService;
   const repositoryIdentities = yield* RepositoryIdentityResolver.RepositoryIdentityResolver;
+  const managedFolders = yield* ManagedProjectFolders.ManagedProjectFolders;
   const forwarding = yield* PeerForwarding.PeerForwarding;
   const links = yield* PeerLinks.PeerLinks;
   const git = yield* HandoffGit.HandoffGit;
@@ -270,40 +274,53 @@ const make = Effect.gen(function* () {
       Effect.map(Option.getOrUndefined),
       Effect.orElseSucceed(() => undefined),
     );
+    const scratch = yield* managedFolders.isScratchProject(projectId);
     // The project's own identity reads blank while its cache is cold.
     const key =
-      here === undefined
+      here === undefined || scratch
         ? undefined
         : (yield* repositoryIdentities.resolve(here.workspaceRoot))?.canonicalKey;
-    if (key === undefined) {
-      return {
-        projectId: null,
-        projectSelectionRequired: true,
-        reason: "Choose the destination project for this thread.",
-      } as const;
-    }
     const matchesById = new Map<ProjectId, ThreadHandoffProjectChoice>();
+    // Without a repository to match on, the user picks from every project there.
+    const everyProject: Array<ThreadHandoffProjectChoice> = [];
     let cursor: number | null = 0;
     while (cursor !== null) {
       const page: {
         readonly projects: ReadonlyArray<
-          ThreadHandoffProjectChoice & {
+          Omit<ThreadHandoffProjectChoice, "isScratch"> & {
             readonly repositoryIdentity?: { readonly canonicalKey: string } | null | undefined;
+            readonly isScratch?: true | undefined;
+            readonly archivedAt?: string | null | undefined;
           }
         >;
         readonly nextCursor: number | null;
       } = yield* forwarding
         .call(scope, ProjectToolkit.tools.t3_project_list, environmentId, { limit: 100, cursor })
         .pipe(Effect.mapError(fromRemote));
-      for (const { id, title, workspaceRoot, repositoryIdentity } of page.projects) {
-        if (repositoryIdentity?.canonicalKey === key) {
-          matchesById.set(id, { id, title, workspaceRoot });
+      for (const listed of page.projects) {
+        const { id, title, workspaceRoot, repositoryIdentity, isScratch } = listed;
+        const choice = { id, title, workspaceRoot, ...(isScratch ? { isScratch } : {}) };
+        if (listed.archivedAt == null) everyProject.push(choice);
+        if (
+          scratch
+            ? isScratch === true
+            : key !== undefined && repositoryIdentity?.canonicalKey === key
+        ) {
+          matchesById.set(id, choice);
         }
       }
       cursor = page.nextCursor;
     }
     const matches = [...matchesById.values()];
     if (matches.length === 1) return { projectId: matches[0]!.id, reason: null } as const;
+    if (key === undefined) {
+      return {
+        projectId: null,
+        projectSelectionRequired: true,
+        reason: "Choose the destination project for this thread.",
+        ...(everyProject.length > 0 ? { projectChoices: everyProject } : {}),
+      } as const;
+    }
     return {
       projectId: null,
       projectSelectionRequired: true,
@@ -635,7 +652,11 @@ const make = Effect.gen(function* () {
                 extras: requested,
               })
               .pipe(
-                // A folder outside git is refused too: moving only the conversation leaves its files behind.
+                // Outside Git only the conversation can move, and only when the user accepted that.
+                Effect.catchTags({
+                  HandoffNotARepositoryError: (error) =>
+                    handoff.conversationOnly === true ? Effect.undefined : Effect.fail(error),
+                }),
                 Effect.mapError(
                   (error) => new ThreadHandoffError({ reason: "refused", message: error.message }),
                 ),
@@ -799,6 +820,13 @@ const make = Effect.gen(function* () {
           (cause) => new ThreadHandoffError({ reason: "failed", message: cause.message, cause }),
         ),
       );
+      const cwd =
+        records.thread.worktreePath ??
+        (yield* projects.getById(records.thread.projectId).pipe(
+          Effect.map(Option.getOrUndefined),
+          Effect.orElseSucceed(() => undefined),
+        ))?.workspaceRoot;
+      const conversationOnly = cwd !== undefined && !(yield* git.hasCommit(cwd));
       return yield* Effect.forEach(
         listed,
         (link) =>
@@ -821,7 +849,11 @@ const make = Effect.gen(function* () {
               link.environmentId,
               records.thread.projectId,
             ).pipe(
-              Effect.map((match) => ({ ...destination, ...match })),
+              Effect.map((match) => ({
+                ...destination,
+                ...match,
+                ...(conversationOnly ? { conversationOnly: true as const } : {}),
+              })),
               Effect.catch((error) =>
                 Effect.succeed({ ...destination, projectId: null, reason: error.message }),
               ),
@@ -1040,6 +1072,7 @@ const make = Effect.gen(function* () {
         ...(request?.continuationPrompt === undefined
           ? {}
           : { continuationPrompt: request.continuationPrompt }),
+        ...(input.conversationOnly === true ? { conversationOnly: true as const } : {}),
       };
       // Once the move starts, the server owns it even if the client stops waiting.
       return yield* Effect.gen(function* () {
@@ -1176,7 +1209,13 @@ const make = Effect.gen(function* () {
           return;
         }
         if (yield* subagentsStillWork(threadId)) {
-          const { acceptedAt: _a, projectId: _p, continuationPrompt: _c, ...failed } = handoff;
+          const {
+            acceptedAt: _a,
+            projectId: _p,
+            continuationPrompt: _c,
+            conversationOnly: _o,
+            ...failed
+          } = handoff;
           yield* setHandoff(
             threadId,
             "pending",

@@ -23084,5 +23084,9 @@
   "fdce7a834dd0dc4e": "Abrir en ventana independiente",
   "3c308ae0ad70a2b1": "Haz clic derecho en un hilo para abrirlo en su propia ventana.",
   "d5955ff43dc976f4": "Ventanas emergentes de hilos",
-  "0419a86dcbff1088": "beta popout emergente separar flotante independiente hilo ventana"
+  "0419a86dcbff1088": "beta popout emergente separar flotante independiente hilo ventana",
+  "670bde2b69883876": "Solo se mueve la conversación. La carpeta de este hilo no es un repositorio Git, así que sus archivos se quedan en esta máquina.",
+  "9e490c422f09536f": "Mover conversación",
+  "db14a08b474a3692": ["Mover conversación a ", ["machine"]],
+  "9e2bf7e9eecb6e62": "Solo se mueve la conversación. La carpeta de este hilo no es un repositorio Git, así que sus archivos se quedan en esta máquina. Esta copia pasa a ser de solo lectura."
 }

@@ -22933,5 +22933,9 @@
   "fdce7a834dd0dc4e": "Öppna i eget fönster",
   "3c308ae0ad70a2b1": "Högerklicka på en tråd för att öppna den i ett eget fönster.",
   "d5955ff43dc976f4": "Fristående trådfönster",
-  "0419a86dcbff1088": "beta popout lossa flytande fristående tråd fönster"
+  "0419a86dcbff1088": "beta popout lossa flytande fristående tråd fönster",
+  "670bde2b69883876": "Bara konversationen flyttas. Den här trådens mapp är inte ett Git-repo, så dess filer stannar på den här datorn.",
+  "9e490c422f09536f": "Flytta konversationen",
+  "db14a08b474a3692": ["Flytta konversationen till ", ["machine"]],
+  "9e2bf7e9eecb6e62": "Bara konversationen flyttas. Den här trådens mapp är inte ett Git-repo, så dess filer stannar på den här datorn. Den här kopian blir skrivskyddad."
 }
