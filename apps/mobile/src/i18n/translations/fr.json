@@ -291,6 +291,8 @@
   "5c8bb123352e3c35": "Chargement du fichier...",
   "291a1b5125111d07": "Actions sur le fichier",
   "87b847f038d7fdd3": "Aperçu non disponible ici",
+  "2c2a108aee32383b": ["Téléchargement de ", ["name"]],
+  "5b1c5de444b1e917": "Impossible de télécharger le fichier",
   "b2a7d77844630500": "Ouvrez-le dans Safari ou partagez-le vers une autre app.",
   "fce66601871797c5": "Aperçu",
   "fa845d24c3cb96c3": "Source",
