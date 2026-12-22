@@ -292,6 +292,8 @@
   "5c8bb123352e3c35": "Loading file...",
   "291a1b5125111d07": "File actions",
   "87b847f038d7fdd3": "Preview not available here",
+  "2c2a108aee32383b": ["Downloading ", ["name"]],
+  "5b1c5de444b1e917": "Could not download file",
   "b2a7d77844630500": "Open it in Safari or share it to another app.",
   "fce66601871797c5": "Preview",
   "fa845d24c3cb96c3": "Source",
