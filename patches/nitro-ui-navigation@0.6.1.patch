@@ -2577,7 +2577,7 @@ index 966099e5009c7ce54400ac0f9667ba36beb393a3..738dfabe2ed07e97323ce77a8124eb3e
    }
  }
 diff --git a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt
-index 2416276c830cd3ce814298512e18e1af3bb6133f..e22a45732a8ac4ff0f2822357c6504060af4b142 100644
+index 2416276c830cd3ce814298512e18e1af3bb6133f..7a1fa6086e7c1884bc543e8afcdcf3889470ee79 100644
 --- a/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt
 +++ b/android/src/main/java/com/margelo/nitro/navigation/HybridNavigationStack.kt
 @@ -1,6 +1,8 @@
@@ -2943,7 +2943,7 @@ index 2416276c830cd3ce814298512e18e1af3bb6133f..e22a45732a8ac4ff0f2822357c650406
      // Let the next gesture start with another handler or Android itself while the confirmed pop finishes.
      back.isEnabled = handlesBack && resumed && !finishingRootPopWithoutHandler &&
        (cards.size > minimumScreens || screen?.onAndroidBackPress != null)
-@@ -444,16 +657,32 @@ private constructor(
+@@ -444,16 +657,33 @@ private constructor(
      val active = next?.fragment
      val activeState = if (isCovered) Lifecycle.State.STARTED else Lifecycle.State.RESUMED
      val previous = displayedScreen
@@ -2970,7 +2970,8 @@ index 2416276c830cd3ce814298512e18e1af3bb6133f..e22a45732a8ac4ff0f2822357c650406
 +    val axis =
 +      effectiveAnimated && sharedTransition == null && previous != null && next != null && previous !== next &&
 +        content.isAttachedToWindow && content.isLaidOut
-+    if (!axis && !pushing && effectiveAnimated && content.isAttachedToWindow) {
++    // A stack's first screen has nothing to fade from, and fading it in at launch shows what is behind the app.
++    if (previous != null && !axis && !pushing && effectiveAnimated && content.isAttachedToWindow) {
        transaction.setCustomAnimations(android.R.anim.fade_in, android.R.anim.fade_out)
 +    }
 +    val previewingIncoming =
@@ -2978,7 +2979,7 @@ index 2416276c830cd3ce814298512e18e1af3bb6133f..e22a45732a8ac4ff0f2822357c650406
      for (fragment in manager.fragments) {
        if (fragment.id == content.id && fragment !in expected) transaction.remove(fragment)
      }
-@@ -465,6 +694,9 @@ private constructor(
+@@ -465,6 +695,9 @@ private constructor(
        if (fragment === active) {
          transaction.show(fragment)
          transaction.setMaxLifecycle(fragment, activeState)
@@ -2988,7 +2989,7 @@ index 2416276c830cd3ce814298512e18e1af3bb6133f..e22a45732a8ac4ff0f2822357c650406
        } else {
          transaction.hide(fragment)
          transaction.setMaxLifecycle(fragment, Lifecycle.State.STARTED)
-@@ -472,14 +704,39 @@ private constructor(
+@@ -472,14 +705,39 @@ private constructor(
      }
      transaction.setPrimaryNavigationFragment(active)
      active?.sharedElementEnterTransition = sharedTransition
@@ -3029,7 +3030,7 @@ index 2416276c830cd3ce814298512e18e1af3bb6133f..e22a45732a8ac4ff0f2822357c650406
    }
  
    private fun updateModals(manager: FragmentManager, animated: Boolean) {
-@@ -522,6 +779,11 @@ private constructor(
+@@ -522,6 +780,11 @@ private constructor(
      notifyPop(removed.size)
    }
  
@@ -3041,7 +3042,7 @@ index 2416276c830cd3ce814298512e18e1af3bb6133f..e22a45732a8ac4ff0f2822357c650406
    private fun sharedElementTransition(
      transaction: FragmentTransaction,
      previous: HybridNavigationScreen,
-@@ -558,6 +820,8 @@ private constructor(
+@@ -558,6 +821,8 @@ private constructor(
    }
  
    companion object : HybridNavigationStackSpec.Companion {
