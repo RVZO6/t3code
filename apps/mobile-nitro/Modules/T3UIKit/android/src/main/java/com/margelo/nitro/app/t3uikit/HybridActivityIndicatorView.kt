@@ -1,7 +1,6 @@
 package com.margelo.nitro.app.t3uikit
 
 import android.content.res.ColorStateList
-import android.content.res.Configuration
 import android.widget.ProgressBar
 import com.margelo.nitro.renderer.AndroidHost
 import com.margelo.nitro.renderer.NativeView
@@ -20,11 +19,8 @@ private constructor(
   companion object : HybridActivityIndicatorViewSpec.Companion {
     override fun constructor(): HybridActivityIndicatorView {
       val context = AndroidHost.context
-      val dark =
-        context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
-          Configuration.UI_MODE_NIGHT_YES
-      // apps/mobile's spinners are icon-muted (#71717b / #818181), not Material's primary.
-      val muted = if (dark) 0xFF818181.toInt() else 0xFF71717B.toInt()
+      // apps/mobile's spinners are muted, not Material's primary.
+      val muted = T3MenuStyle.resolve(context).muted
       val view =
         ProgressBar(context).apply {
           isIndeterminate = true
