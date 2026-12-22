@@ -391,20 +391,28 @@ function androidMenuColors(v: MobileThemeVariables) {
   };
 }
 
-/** The Activity theme's Material roles, which stock widgets such as pickers and snackbars read. */
+/**
+ * The Activity theme's Material roles, which stock widgets such as pickers and snackbars read.
+ * Every role is here because Material's own default for one left out is white.
+ */
 function androidMaterialColors(v: MobileThemeVariables) {
   const surface = v["--color-screen"];
   const over = (color: string, background: string = surface) =>
     flattenThemeColor(color, background);
   const card = over(v["--color-grouped-card"]);
   const foreground = over(v["--color-foreground"]);
-  const primary = over(v["--color-primary"]);
+  // Pickers write their buttons in the primary color, which some themes make too dark to read.
+  const primary = themeColorWithContrast(over(v["--color-primary-text"], card), card);
+  const onPrimary = themeColorWithContrast(over(v["--color-primary-foreground"], primary), primary);
   const primaryContainer = over(themeColorWithAlpha(primary, 0.24), card);
   const onPrimaryContainer = themeColorWithContrast(foreground, primaryContainer);
   const secondaryContainer = over(v["--color-secondary"], card);
+  const highest = over(v["--color-subtle-strong"], card);
+  const danger = over(v["--color-danger-foreground"]);
+  const dangerContainer = over(v["--color-danger"], card);
   return {
     color_primary: primary,
-    color_on_primary: over(v["--color-primary-foreground"], primary),
+    color_on_primary: onPrimary,
     color_primary_container: primaryContainer,
     color_on_primary_container: onPrimaryContainer,
     color_primary_inverse: themeColorWithContrast(primary, foreground),
@@ -412,19 +420,37 @@ function androidMaterialColors(v: MobileThemeVariables) {
     color_on_secondary: surface,
     color_secondary_container: secondaryContainer,
     color_on_secondary_container: over(v["--color-secondary-foreground"], secondaryContainer),
+    color_tertiary: primary,
+    color_on_tertiary: onPrimary,
     color_tertiary_container: primaryContainer,
     color_on_tertiary_container: onPrimaryContainer,
-    color_error: over(v["--color-danger-foreground"]),
+    color_error: danger,
+    color_on_error: surface,
+    color_error_container: dangerContainer,
+    color_on_error_container: over(v["--color-danger-foreground"], dangerContainer),
+    color_background: surface,
+    color_on_background: foreground,
     color_surface: surface,
+    color_surface_dim: surface,
+    color_surface_bright: highest,
+    color_surface_variant: highest,
     color_surface_container_lowest: over(v["--color-input"]),
     color_surface_container_low: over(v["--color-sheet-solid"]),
     color_surface_container: card,
     color_surface_container_high: card,
-    color_surface_container_highest: over(v["--color-subtle-strong"], card),
+    color_surface_container_highest: highest,
     color_on_surface: foreground,
     color_on_surface_variant: over(v["--color-foreground-muted"], card),
     color_surface_inverse: foreground,
     color_on_surface_inverse: surface,
+    color_text_primary_inverse: surface,
+    color_text_primary_inverse_disable_only: surface,
+    color_text_secondary_and_tertiary_inverse: surface,
+    color_text_secondary_and_tertiary_inverse_disabled: surface,
+    color_text_hint_foreground_inverse: surface,
+    color_control_activated: primary,
+    color_control_normal: over(v["--color-foreground-muted"], card),
+    color_control_highlight: `${foreground}1f`,
     color_outline: over(v["--color-input-border"], card),
     color_outline_variant: over(v["--color-border"], card),
   };
