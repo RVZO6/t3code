@@ -1,8 +1,7 @@
 package com.margelo.nitro.app.t3uikit
 
 import android.content.Context
-import android.content.res.Configuration
-import android.graphics.Color
+import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
@@ -55,7 +54,6 @@ private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) 
   private val density = context.resources.displayMetrics.density
   private val scrollToEndSizePx = (40 * density).roundToInt()
   private val scrollToEndThresholdPx = (320 * density).roundToInt()
-  private val scrollToEndMarginPx = (16 * density).roundToInt()
   private val scrollToEndButton = makeScrollToEndButton(context)
   private var scrollToEndShown = false
 
@@ -106,29 +104,26 @@ private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) 
     )
   }
 
-  private fun makeScrollToEndButton(context: Context): ImageButton {
-    val isDark =
-      (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-        Configuration.UI_MODE_NIGHT_YES
-    val bg = GradientDrawable().apply {
-      shape = GradientDrawable.OVAL
-      setColor(if (isDark) 0xFF1F1F23.toInt() else 0xFFFFFFFF.toInt())
-      setStroke((1 * density).roundToInt().coerceAtLeast(1), if (isDark) 0xFF3F3F46.toInt() else 0xFFE4E4E7.toInt())
-    }
-    return ImageButton(context).apply {
-      background = bg
+  private fun makeScrollToEndButton(context: Context): ImageButton =
+    ImageButton(context).apply {
       scaleType = ImageView.ScaleType.CENTER_INSIDE
       elevation = 6f * density
       alpha = 0f
       visibility = View.GONE
       contentDescription = "Scroll to bottom"
       val iconRes = context.resources.getIdentifier("ic_t3_arrow_down", "drawable", context.packageName)
-      if (iconRes != 0) {
-        val drawable = context.resources.getDrawable(iconRes, context.theme)?.mutate()
-        drawable?.setTint(if (isDark) 0xFFFAFAFA.toInt() else 0xFF18181B.toInt())
-        setImageDrawable(drawable)
-      }
+      if (iconRes != 0) setImageDrawable(context.resources.getDrawable(iconRes, context.theme)?.mutate())
     }
+
+  // The runtime palette can change while the thread is open, so each appearance reads it again.
+  private fun applyScrollToEndTheme() {
+    val style = T3MenuStyle.resolve(context)
+    scrollToEndButton.background = GradientDrawable().apply {
+      shape = GradientDrawable.OVAL
+      setColor(style.background)
+      setStroke((1 * density).roundToInt().coerceAtLeast(1), style.border)
+    }
+    scrollToEndButton.imageTintList = ColorStateList.valueOf(style.foreground)
   }
 
   private fun setScrollToEndVisible(show: Boolean) {
@@ -136,6 +131,7 @@ private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) 
     scrollToEndShown = show
     scrollToEndButton.animate().cancel()
     if (show) {
+      applyScrollToEndTheme()
       scrollToEndButton.visibility = View.VISIBLE
       scrollToEndButton.animate().alpha(1f).setDuration(150).start()
     } else {
@@ -253,7 +249,7 @@ private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) 
 
   private fun positionScrollToEndButton(overlayReach: Int) {
     if (width <= 0 || height <= 0) return
-    val left = width - scrollToEndSizePx - scrollToEndMarginPx
+    val left = (width - scrollToEndSizePx) / 2
     val bottomClearance = overlayReach + imeBottomPx + (12 * density).roundToInt()
     val top = (height - bottomClearance - scrollToEndSizePx).coerceAtLeast(0)
     scrollToEndButton.measure(
