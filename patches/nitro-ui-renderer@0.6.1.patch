@@ -3138,7 +3138,7 @@ index 00e7b1a433b80bb968d4a06f94c48466a3f9d0bc..0ec49201c51df79bef968f8e6c0409a7
    }
  }
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
-index 945081000bda76cb86de3c93b04c544d1a8550e6..83cf7446f48468b39a7da4e5aad0b50014dc577a 100644
+index 945081000bda76cb86de3c93b04c544d1a8550e6..d8313a3051473a172c27990047f990da7f80186e 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
 @@ -1,24 +1,64 @@
@@ -3528,7 +3528,18 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..83cf7446f48468b39a7da4e5aad0b500
    }
  
    override fun setRefreshControl(onRefresh: Callback<() -> Unit>, refreshing: Boolean, offset: Double, tint: Double?) {
-@@ -200,6 +511,8 @@ class HybridListView private constructor(
+@@ -189,8 +500,9 @@ class HybridListView private constructor(
+       control.setProgressViewOffset(false, top - diameter, top + target - diameter)
+       refreshOffset = top
+     }
+-    val indicatorColor = tint?.let(ViewState::colorToArgb) ?: Color.BLACK
++    val indicatorColor = tint?.let(ViewState::colorToArgb) ?: RefreshControlTheme.indicator ?: Color.BLACK
+     control.setColorSchemeColors(indicatorColor)
++    RefreshControlTheme.background?.let(control::setProgressBackgroundColorSchemeColor)
+     if (control.isRefreshing != refreshing) control.isRefreshing = refreshing
+   }
+ 
+@@ -200,6 +512,8 @@ class HybridListView private constructor(
      control.addView(recyclerView)
      shell.addView(control)
      refreshLayout = control
@@ -3537,7 +3548,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..83cf7446f48468b39a7da4e5aad0b500
      scheduleApply()
      return control
    }
-@@ -213,6 +526,8 @@ class HybridListView private constructor(
+@@ -213,6 +527,8 @@ class HybridListView private constructor(
      shell.addView(recyclerView)
      refreshLayout = null
      refreshOffset = null
@@ -3546,7 +3557,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..83cf7446f48468b39a7da4e5aad0b500
      scheduleApply()
    }
  
-@@ -260,6 +575,7 @@ class HybridListView private constructor(
+@@ -260,6 +576,7 @@ class HybridListView private constructor(
      require(validTop && validRight && validBottom && validLeft) {
        "List contentPadding edges must be finite and non-negative."
      }
@@ -3554,7 +3565,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..83cf7446f48468b39a7da4e5aad0b500
      contentPadding = padding
      appliedPaddingDensity = null
      scheduleApply()
-@@ -282,6 +598,7 @@ class HybridListView private constructor(
+@@ -282,6 +599,7 @@ class HybridListView private constructor(
      snapshotGeneration += 1
      pendingSnapshot = null
      snapshotCompletion = null
@@ -3562,7 +3573,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..83cf7446f48468b39a7da4e5aad0b500
      cellRenderer = null
      anchorId = null
      anchorPosition = RecyclerView.NO_POSITION
-@@ -308,25 +625,32 @@ class HybridListView private constructor(
+@@ -308,25 +626,32 @@ class HybridListView private constructor(
      isApplyScheduled = false
      isApplying = true
      try {
@@ -3604,7 +3615,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..83cf7446f48468b39a7da4e5aad0b500
        val crossAxisPixels = if (horizontal) {
          height.toDouble() - recyclerView.paddingTop - recyclerView.paddingBottom
        } else {
-@@ -335,24 +659,69 @@ class HybridListView private constructor(
+@@ -335,24 +660,69 @@ class HybridListView private constructor(
        val crossAxisSize = crossAxisPixels.coerceAtLeast(0.0) / density
        val crossAxisChanged = appliedCrossAxisSize != crossAxisSize
        appliedCrossAxisSize = crossAxisSize
@@ -3681,7 +3692,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..83cf7446f48468b39a7da4e5aad0b500
        if (snapshot != null) {
          val animator = recyclerView.itemAnimator
          if (animator == null) {
-@@ -360,6 +729,7 @@ class HybridListView private constructor(
+@@ -360,6 +730,7 @@ class HybridListView private constructor(
          } else {
            animator.isRunning { completeSnapshot(generation) }
          }
@@ -3689,7 +3700,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..83cf7446f48468b39a7da4e5aad0b500
        }
      } finally {
        isApplying = false
-@@ -369,6 +739,7 @@ class HybridListView private constructor(
+@@ -369,6 +740,7 @@ class HybridListView private constructor(
  
    private fun clearNativeDataSource() {
      needsClearDataSource = false
@@ -3697,7 +3708,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..83cf7446f48468b39a7da4e5aad0b500
      recyclerView.stopScroll()
      recyclerView.itemAnimator?.endAnimations()
      val previousCount = items.size
-@@ -380,14 +751,46 @@ class HybridListView private constructor(
+@@ -380,14 +752,46 @@ class HybridListView private constructor(
      }
    }
  
@@ -3745,7 +3756,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..83cf7446f48468b39a7da4e5aad0b500
        CellItem(descriptor, stableId, viewType)
      }
      val difference = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
-@@ -401,7 +804,8 @@ class HybridListView private constructor(
+@@ -401,7 +805,8 @@ class HybridListView private constructor(
        override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
          val oldItem = previous[oldItemPosition].descriptor
          val newItem = next[newItemPosition].descriptor
@@ -3755,7 +3766,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..83cf7446f48468b39a7da4e5aad0b500
        }
      })
      recyclerView.itemAnimator?.endAnimations()
-@@ -428,9 +832,13 @@ class HybridListView private constructor(
+@@ -428,9 +833,13 @@ class HybridListView private constructor(
      if (isClosed) return
      isClosed = true
      onScroll = null
@@ -3769,7 +3780,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..83cf7446f48468b39a7da4e5aad0b500
      clearRefreshControl()
      clearDataSource()
      RuntimeResources.unregister(this)
-@@ -496,6 +904,52 @@ class HybridListView private constructor(
+@@ -496,6 +905,52 @@ class HybridListView private constructor(
      val viewType: Int,
    )
  
@@ -3822,7 +3833,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..83cf7446f48468b39a7da4e5aad0b500
    private class TrackedRow {
      var holder: RecyclerView.ViewHolder? = null
      var itemId = RecyclerView.NO_ID
-@@ -543,9 +997,12 @@ class HybridListView private constructor(
+@@ -543,9 +998,12 @@ class HybridListView private constructor(
      }
    }
  
@@ -3836,7 +3847,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..83cf7446f48468b39a7da4e5aad0b500
  
      override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
        val width = MeasureSpec.getSize(widthMeasureSpec)
-@@ -554,12 +1011,23 @@ class HybridListView private constructor(
+@@ -554,12 +1012,23 @@ class HybridListView private constructor(
      }
  
      override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -4013,7 +4024,7 @@ index 0b230f0fe6b88ff2fae3830f334e3affc6bf7723..07c9100e590bc06f677b1c1b80ed9672
      val value = rootState.safeAreaInsets
      val previous = lastSafeAreaInsets
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputView.kt b/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputView.kt
-index dddd9caf2c9c9981fb8ea73f9e1edef44eea9aa6..cb61181840d1f79ea4b90f8d23ebfa474a188041 100644
+index dddd9caf2c9c9981fb8ea73f9e1edef44eea9aa6..f2b1517200c66d1b15128d3ab286d5eddc782540 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputView.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputView.kt
 @@ -1,6 +1,8 @@
@@ -4025,7 +4036,7 @@ index dddd9caf2c9c9981fb8ea73f9e1edef44eea9aa6..cb61181840d1f79ea4b90f8d23ebfa47
  import android.text.Editable
  import android.text.Selection
  import android.text.SpannableStringBuilder
-@@ -10,15 +12,36 @@ import android.view.inputmethod.EditorInfo
+@@ -10,15 +12,42 @@ import android.view.inputmethod.EditorInfo
  import android.view.inputmethod.InputConnection
  import android.widget.EditText
  import android.widget.TextView
@@ -4033,6 +4044,12 @@ index dddd9caf2c9c9981fb8ea73f9e1edef44eea9aa6..cb61181840d1f79ea4b90f8d23ebfa47
 +
 +/** The app's colors for every TextInput. */
 +data class TextInputColors(val text: Int, val placeholder: Int, val cursor: Int, val selection: Int)
++
++/** The app's colors for a pull to refresh: the arrow and the disc behind it. */
++object RefreshControlTheme {
++  @Volatile var indicator: Int? = null
++  @Volatile var background: Int? = null
++}
 +
 +/** Colors TextInput with the app's theme. Without colors it follows the Activity theme. */
 +object TextInputTheme {
@@ -4063,7 +4080,7 @@ index dddd9caf2c9c9981fb8ea73f9e1edef44eea9aa6..cb61181840d1f79ea4b90f8d23ebfa47
      val factory =
        object : Editable.Factory() {
          override fun newEditable(source: CharSequence): Editable =
-@@ -34,6 +57,54 @@ internal class NativeTextInputView(context: Context) : EditText(context) {
+@@ -34,6 +63,54 @@ internal class NativeTextInputView(context: Context) : EditText(context) {
          override fun afterTextChanged(s: Editable?) = changed()
        }
      )
@@ -4118,7 +4135,7 @@ index dddd9caf2c9c9981fb8ea73f9e1edef44eea9aa6..cb61181840d1f79ea4b90f8d23ebfa47
    }
  
    val markedRange: TextRange?
-@@ -65,7 +136,7 @@ internal class NativeTextInputView(context: Context) : EditText(context) {
+@@ -65,7 +142,7 @@ internal class NativeTextInputView(context: Context) : EditText(context) {
      if (markedRange == null && original != null) {
        compositionStart = null
        val proposed = text.toString()
@@ -4127,7 +4144,7 @@ index dddd9caf2c9c9981fb8ea73f9e1edef44eea9aa6..cb61181840d1f79ea4b90f8d23ebfa47
        if (accepted != proposed) replaceText(accepted)
      }
      onNativeChange?.invoke()
-@@ -81,9 +152,9 @@ internal class NativeTextInputView(context: Context) : EditText(context) {
+@@ -81,9 +158,9 @@ internal class NativeTextInputView(context: Context) : EditText(context) {
      changed()
    }
  
@@ -4139,7 +4156,7 @@ index dddd9caf2c9c9981fb8ea73f9e1edef44eea9aa6..cb61181840d1f79ea4b90f8d23ebfa47
    }
  
    fun replaceText(value: String, caret: Int? = null) {
-@@ -122,7 +193,7 @@ private class DecisionEditable(source: CharSequence, private val editor: NativeT
+@@ -122,7 +199,7 @@ private class DecisionEditable(source: CharSequence, private val editor: NativeT
      val current = toString()
      val replacement = source.subSequence(sourceStart, sourceEnd)
      val proposed = current.replaceRange(start, end, replacement)
@@ -8046,6 +8063,36 @@ index eac6310ec57b774519cf38bb7acdbaae6f9bd342..476cd7067e8b0d85eb86e806713cca12
      },
    },
  );
+diff --git a/src/components/TextInput/TextInput.tsx b/src/components/TextInput/TextInput.tsx
+index 1e1005aa5d60255c736777a30169685cbea355da..1ee5ccd07c7b436a27e5587d746bd29358987020 100644
+--- a/src/components/TextInput/TextInput.tsx
++++ b/src/components/TextInput/TextInput.tsx
+@@ -1,5 +1,6 @@
+ import { useCallback, useImperativeHandle, useLayoutEffect, useRef } from 'react'
+ import type { TextInput as NativeTextInput } from '../../specs/TextInput/TextInput.nitro'
++import { defaultTextFont } from '../Text'
+ import { TextInputHost } from './TextInputHost'
+ import type { TextInputProps } from './TextInputProps'
+ 
+@@ -12,7 +13,9 @@ import type { TextInputProps } from './TextInputProps'
+  * @see {@linkcode TextInputProps}
+  */
+ export function TextInput(props: TextInputProps) {
+-  const { defaultValue, multiline = false, placeholder, onBeforeTextChange, onTextChanged, onSelectionChanged, ref, layout, ...viewProps } = props
++  const { defaultValue, multiline = false, placeholder, onBeforeTextChange, onTextChanged, onSelectionChanged, ref, layout, font, ...viewProps } = props
++  const { fontSize, fontWeight } = viewProps
++  const isStyled = fontSize !== undefined || fontWeight !== undefined
+   const observesSelection = onSelectionChanged !== undefined
+   const inputRef = useRef<NativeTextInput | null>(null)
+   const initialText = useRef(defaultValue ?? '')
+@@ -79,6 +82,7 @@ export function TextInput(props: TextInputProps) {
+       multiline={multiline}
+       initialText={initialText.current}
+       placeholder={placeholder}
++      font={font ?? (isStyled ? defaultTextFont(fontWeight) : undefined)}
+       layout={{ height: multiline ? 120 : 44, overflow: 'hidden', ...layout }}
+     />
+   )
 diff --git a/src/components/TextInput/TextInputHost.ts b/src/components/TextInput/TextInputHost.ts
 index d44d3f763202b060c5a53898610f5d56f80f4ff4..a0900b6c5f66913e76719a9c94ea897e167ef24a 100644
 --- a/src/components/TextInput/TextInputHost.ts
@@ -8294,33 +8341,3 @@ index fc727f6f58749db4c83bafbd057e0d0f61c53d35..eda375bad04b76489a092e46f533c100
 +   */
 +  isLeaving?: boolean
  }
-diff --git a/src/components/TextInput/TextInput.tsx b/src/components/TextInput/TextInput.tsx
-index 1e1005aa5d60255c736777a30169685cbea355da..1ee5ccd07c7b436a27e5587d746bd29358987020 100644
---- a/src/components/TextInput/TextInput.tsx
-+++ b/src/components/TextInput/TextInput.tsx
-@@ -1,5 +1,6 @@
- import { useCallback, useImperativeHandle, useLayoutEffect, useRef } from 'react'
- import type { TextInput as NativeTextInput } from '../../specs/TextInput/TextInput.nitro'
-+import { defaultTextFont } from '../Text'
- import { TextInputHost } from './TextInputHost'
- import type { TextInputProps } from './TextInputProps'
- 
-@@ -12,7 +13,9 @@ import type { TextInputProps } from './TextInputProps'
-  * @see {@linkcode TextInputProps}
-  */
- export function TextInput(props: TextInputProps) {
--  const { defaultValue, multiline = false, placeholder, onBeforeTextChange, onTextChanged, onSelectionChanged, ref, layout, ...viewProps } = props
-+  const { defaultValue, multiline = false, placeholder, onBeforeTextChange, onTextChanged, onSelectionChanged, ref, layout, font, ...viewProps } = props
-+  const { fontSize, fontWeight } = viewProps
-+  const isStyled = fontSize !== undefined || fontWeight !== undefined
-   const observesSelection = onSelectionChanged !== undefined
-   const inputRef = useRef<NativeTextInput | null>(null)
-   const initialText = useRef(defaultValue ?? '')
-@@ -79,6 +82,7 @@ export function TextInput(props: TextInputProps) {
-       multiline={multiline}
-       initialText={initialText.current}
-       placeholder={placeholder}
-+      font={font ?? (isStyled ? defaultTextFont(fontWeight) : undefined)}
-       layout={{ height: multiline ? 120 : 44, overflow: 'hidden', ...layout }}
-     />
-   )
