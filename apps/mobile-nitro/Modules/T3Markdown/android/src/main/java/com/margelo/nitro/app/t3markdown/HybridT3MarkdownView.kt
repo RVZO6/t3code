@@ -11,6 +11,7 @@ import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PointF
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
@@ -48,6 +49,9 @@ import android.view.ViewGroup
 import android.text.StaticLayout
 import android.view.accessibility.AccessibilityNodeInfo
 import com.margelo.nitro.app.t3highlights.T3HighlightsNative
+import com.margelo.nitro.app.t3uikit.T3Menu
+import com.margelo.nitro.app.t3uikit.T3MenuItem
+import com.margelo.nitro.app.t3uikit.T3MenuSection
 import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.callAndForget
 import com.margelo.nitro.renderer.AndroidHost
@@ -246,32 +250,20 @@ private constructor(
   private fun showLinkMenu(url: String, anchor: View, x: Float, y: Float) {
     val own = parseLinkMenus(linkMenusJson)[url]
     val style = parseStyle(styleJson)
-    anchor.setOnCreateContextMenuListener { menu, _, _ ->
-      if (own != null) {
-        for (item in own) {
-          menu.add(item.label).apply {
-            isEnabled = !item.disabled
-            setOnMenuItemClickListener {
-              onLinkMenuActionListener?.callAndForget(url, item.id)
-              true
-            }
-          }
-        }
-      } else {
-        menu.add(style.openLinkLabel).setOnMenuItemClickListener {
-          handleLinkPress(url)
-          true
-        }
-        menu.add(style.copyLinkLabel).setOnMenuItemClickListener {
+    val items = own?.map { T3MenuItem(it.id, it.label, disabled = it.disabled) }
+      ?: listOf(T3MenuItem("open", style.openLinkLabel), T3MenuItem("copy", style.copyLinkLabel))
+    T3Menu.show(anchor, listOf(T3MenuSection(items = items)), at = PointF(x, y)) { id ->
+      when {
+        own != null -> onLinkMenuActionListener?.callAndForget(url, id)
+        id == "open" -> handleLinkPress(url)
+        else -> {
           val clipboard =
             anchor.context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
           clipboard?.setPrimaryClip(ClipData.newPlainText(url, url))
-          true
         }
       }
-    }
+    } ?: return
     anchor.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-    anchor.showContextMenu(x, y)
   }
 
   /** What is drawn of `markdown`: while it streams, not a table row that is still arriving. */
