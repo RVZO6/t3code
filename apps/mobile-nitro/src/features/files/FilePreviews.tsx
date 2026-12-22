@@ -23,7 +23,7 @@ import { useAssetUrl } from "../../state/assets.ts";
 import { Button } from "../../ui/Button.tsx";
 import { ContextMenu } from "../../ui/ContextMenu.tsx";
 import { ImageGalleryView } from "../../ui/ImageGalleryView.tsx";
-import { NavigationBar } from "../../ui/NavigationBar.tsx";
+import { type MenuItem, NavigationBar } from "../../ui/NavigationBar.tsx";
 import { useBottomInset } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
@@ -39,6 +39,7 @@ import {
   showToast,
 } from "../../ui/uikit.ts";
 import { ListMessage } from "../forge/ForgeUI.tsx";
+import { fileTransferMenuItems } from "./fileTransfer.ts";
 
 export type ImageGalleryItem = {
   readonly title: string;
@@ -438,7 +439,7 @@ export function urlMenuItems(
   resolve: MessageResolver,
   media?: UrlMediaInfo,
   player?: NativeVideoPlayerView | null,
-) {
+): MenuItem[] {
   if (url === null) return [];
   const mimeType = media ? inferMediaMimeType(media.name, url, media.mimeType) : null;
   const libraryKind = mimeType ? mediaLibraryKind(mimeType) : null;
@@ -471,18 +472,22 @@ export function urlMenuItems(
         ]
       : []),
     ...saveItem,
-    {
-      id: "share",
-      title:
-        libraryKind !== null
-          ? resolve(msg({ context: "verb, opens the system share sheet" })`Share`)
-          : resolve(msg("Save or share")),
-      icon: "square.and.arrow.up",
-      onPress: () => {
-        if (isVideo && media !== undefined) void shareMediaUrl(url, media, resolve);
-        else shareUrl(url);
-      },
-    },
+    ...(libraryKind === null && !isVideo && media !== undefined
+      ? fileTransferMenuItems(() => url, media.name, resolve)
+      : [
+          {
+            id: "share",
+            title:
+              libraryKind !== null
+                ? resolve(msg({ context: "verb, opens the system share sheet" })`Share`)
+                : resolve(msg("Save or share")),
+            icon: "square.and.arrow.up",
+            onPress: () => {
+              if (isVideo && media !== undefined) void shareMediaUrl(url, media, resolve);
+              else shareUrl(url);
+            },
+          },
+        ]),
     {
       id: "open",
       title:
