@@ -1,5 +1,6 @@
 package com.margelo.nitro.app.t3uikit
 
+import android.app.Activity
 import android.app.UiModeManager
 import android.content.Context
 import android.content.res.Configuration
@@ -11,12 +12,12 @@ import org.json.JSONObject
 internal object LaunchTheme {
   private const val PREFERENCES = "t3-launch-theme"
 
-  fun save(context: Context, style: String) {
+  fun save(activity: Activity, style: String) {
     val json = runCatching { JSONObject(style) }.getOrNull() ?: return
     // Whether a computer is connected belongs to the running app, not to the theme.
     json.remove("hasConnections")
-    preferences(context).edit().putString(key(json.optBoolean("dark")), json.toString()).apply()
-    saveNightMode(context)
+    preferences(activity).edit().putString(key(json.optBoolean("dark")), json.toString()).apply()
+    saveNightMode(activity)
   }
 
   fun load(context: Context): String? {
@@ -24,15 +25,20 @@ internal object LaunchTheme {
     return preferences(context).getString(key(night == Configuration.UI_MODE_NIGHT_YES), null)
   }
 
-  /** Android draws the launch screen itself, so it has to know when the app is set to light or dark. */
-  private fun saveNightMode(context: Context) {
+  /**
+   * Starts the next launch in the app's own light or dark setting. Android draws the launch screen
+   * before the app runs and follows the phone there, so that one needs its theme set separately.
+   */
+  private fun saveNightMode(activity: Activity) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-    val mode = when (AppCompatDelegate.getDefaultNightMode()) {
-      AppCompatDelegate.MODE_NIGHT_YES -> UiModeManager.MODE_NIGHT_YES
-      AppCompatDelegate.MODE_NIGHT_NO -> UiModeManager.MODE_NIGHT_NO
-      else -> UiModeManager.MODE_NIGHT_AUTO
+    val (mode, launchTheme) = when (AppCompatDelegate.getDefaultNightMode()) {
+      AppCompatDelegate.MODE_NIGHT_YES -> UiModeManager.MODE_NIGHT_YES to "NitroUILaunchDark"
+      AppCompatDelegate.MODE_NIGHT_NO -> UiModeManager.MODE_NIGHT_NO to "NitroUILaunchLight"
+      else -> UiModeManager.MODE_NIGHT_AUTO to null
     }
-    context.getSystemService(UiModeManager::class.java)?.setApplicationNightMode(mode)
+    activity.getSystemService(UiModeManager::class.java)?.setApplicationNightMode(mode)
+    val id = launchTheme?.let { activity.resources.getIdentifier(it, "style", activity.packageName) } ?: 0
+    activity.splashScreen.setSplashScreenTheme(id)
   }
 
   private fun key(dark: Boolean) = if (dark) "dark" else "light"
