@@ -290,6 +290,8 @@
   "5c8bb123352e3c35": "Läser in filen...",
   "291a1b5125111d07": "Filåtgärder",
   "87b847f038d7fdd3": "Förhandsvisning är inte tillgänglig här",
+  "2c2a108aee32383b": ["Laddar ned ", ["name"]],
+  "5b1c5de444b1e917": "Kunde inte ladda ned filen",
   "b2a7d77844630500": "Öppna den i Safari eller dela den till en annan app.",
   "fce66601871797c5": "Förhandsvisning",
   "fa845d24c3cb96c3": "Källa",
