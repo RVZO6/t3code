@@ -21,6 +21,11 @@ class MainActivity : NitroActivity() {
       clearNavigationIntent()
     }
     super.onCreate(savedInstanceState)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      // NitroActivity takes the splash screen over from Android only to remove it. During that handover
+      // the app shows, the splash screen covers it again, and then it goes. Android's own exit does not.
+      splashScreen.clearOnExitAnimationListener()
+    }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
       // Tab and back swaps toggle large subtrees GONE/VISIBLE; skip AiAi ContentCapture walks on traversal.
       window.decorView.importantForContentCapture =
