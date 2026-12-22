@@ -487,7 +487,8 @@ class HybridT3Platform : HybridT3PlatformSpec() {
 
   override fun getSystemColorPalettesJson(): String {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return ""
-    val ctx = AndroidHost.context
+    // Not the Activity's: NativeTheme replaces some of its system colors with the app theme's.
+    val ctx = AndroidHost.context.applicationContext
     return "{\"light\":${systemColorScheme(dynamicLightColorScheme(ctx))},\"dark\":${systemColorScheme(dynamicDarkColorScheme(ctx))}}"
   }
 
