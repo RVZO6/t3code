@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.OverScroller
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import com.margelo.nitro.renderer.RefreshControlTheme
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.Executors
@@ -140,6 +141,8 @@ class T3ReviewDiffView(context: Context) : FrameLayout(context) {
   }
 
   fun setThemeJson(value: String) {
+    RefreshControlTheme.indicator?.let { swipeRefresh.setColorSchemeColors(it) }
+    RefreshControlTheme.background?.let(swipeRefresh::setProgressBackgroundColorSchemeColor)
     if (value.isBlank()) return
     canvasView.theme = DiffTheme.fromJson(value, canvasView.theme)
   }
