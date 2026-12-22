@@ -2,6 +2,7 @@ package com.margelo.nitro.app.t3uikit
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.DownloadManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.DialogInterface
@@ -634,32 +635,83 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
   override fun shareFile(base64: String, fileName: String): Promise<Boolean> =
     Promise.async {
       val bytes = withContext(Dispatchers.IO) { Base64.decode(base64, Base64.DEFAULT) }
-      val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "shared-file" }
-      val dir = File(AndroidHost.context.cacheDir, "t3code/shared").apply { mkdirs() }
-      val file = File(dir, safeName)
+      val file = sharedCacheFile(fileName)
       withContext(Dispatchers.IO) { file.writeBytes(bytes) }
-      suspendCancellableCoroutine { cont ->
-        mainHandler.post {
-          val activity = runCatching { AndroidHost.activity }.getOrNull()
-          if (activity == null) {
-            if (cont.isActive) cont.resume(false)
-            return@post
+      shareCachedFile(file)
+    }
+
+  override fun shareFileFromURL(url: String, fileName: String): Promise<Unit> =
+    Promise.async {
+      val file = sharedCacheFile(fileName)
+      withContext(Dispatchers.IO) {
+        runCatching {
+          val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 60_000
+            instanceFollowRedirects = true
           }
-          val ok = runCatching {
-            val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file)
-            val ext = safeName.substringAfterLast('.', "").lowercase(Locale.ROOT)
-            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
-            val intent = Intent(Intent.ACTION_SEND).apply {
-              type = mime
-              putExtra(Intent.EXTRA_STREAM, uri)
-              putExtra(Intent.EXTRA_SUBJECT, safeName)
-              addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            activity.startActivity(Intent.createChooser(intent, safeName))
-            true
-          }.getOrDefault(false)
-          if (cont.isActive) cont.resume(ok)
+          try {
+            val status = connection.responseCode
+            if (status !in 200..299) error("Could not download the file ($status).")
+            connection.inputStream.use { from -> file.outputStream().use { from.copyTo(it) } }
+          } finally {
+            connection.disconnect()
+          }
+        }.onFailure { file.delete() }.getOrThrow()
+      }
+      if (!shareCachedFile(file)) error("Could not open the share sheet.")
+    }
+
+  override fun downloadFile(url: String, fileName: String, toastMessage: String) {
+    // Before Android 10 the shared Downloads folder needs a storage permission this app lacks.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+      error("Downloading files needs Android 10 or later.")
+    }
+    val context = AndroidHost.context
+    val name = fileName.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").trimStart('.').ifBlank { "file" }
+    val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+    val request = DownloadManager.Request(Uri.parse(url))
+      .setTitle(name)
+      .setMimeType(
+        MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: "application/octet-stream",
+      )
+      .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+      .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
+    context.getSystemService(DownloadManager::class.java).enqueue(request)
+    if (toastMessage.isNotBlank()) {
+      mainHandler.post { Toast.makeText(context, toastMessage, Toast.LENGTH_SHORT).show() }
+    }
+  }
+
+  private fun sharedCacheFile(fileName: String): File {
+    val safeName = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "shared-file" }
+    val dir = File(AndroidHost.context.cacheDir, "t3code/shared").apply { mkdirs() }
+    return File(dir, safeName)
+  }
+
+  /** Opens the share sheet for a file under the cache; resolves whether the sheet opened. */
+  private suspend fun shareCachedFile(file: File): Boolean =
+    suspendCancellableCoroutine { cont ->
+      mainHandler.post {
+        val activity = runCatching { AndroidHost.activity }.getOrNull()
+        if (activity == null) {
+          if (cont.isActive) cont.resume(false)
+          return@post
         }
+        val ok = runCatching {
+          val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", file)
+          val ext = file.name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+          val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
+          val intent = Intent(Intent.ACTION_SEND).apply {
+            type = mime
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, file.name)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+          }
+          activity.startActivity(Intent.createChooser(intent, file.name))
+          true
+        }.getOrDefault(false)
+        if (cont.isActive) cont.resume(ok)
       }
     }
 

@@ -62,6 +62,12 @@ import { AudioFilePreview } from "./AudioFilePreview.tsx";
 import { DelimitedFilePreview } from "./DelimitedFilePreview.tsx";
 import { EpubFilePreview } from "./EpubFilePreview.tsx";
 import { FittedImage, urlMenuItems } from "./FilePreviews.tsx";
+import {
+  CAN_DOWNLOAD_FILES,
+  fileTransferMenuItems,
+  hostFileSource,
+  transferFile,
+} from "./fileTransfer.ts";
 import { HtmlFilePreview } from "./HtmlFilePreview.tsx";
 import { ThreadFilesInspectorPane } from "./FilesScreen.tsx";
 import { PdfFilePreview } from "./PdfFilePreview.tsx";
@@ -268,11 +274,7 @@ function AssetFile(props: FileProps & { readonly view: AssetViewKind }) {
               icon: "doc.on.doc",
               onPress: () => copyText(props.path),
             },
-            ...urlMenuItems(
-              url,
-              m,
-              props.view === "image" || props.view === "video" ? { name: props.title } : undefined,
-            ),
+            ...urlMenuItems(url, m, { name: props.title }),
           ],
         }}
       />
@@ -433,6 +435,11 @@ function TextFile(props: FileProps & { readonly kind: TextView; readonly line?: 
         })()
       : null;
 
+  const fileSource = hostFileSource(
+    threadRef.environmentId,
+    threadRef.threadId,
+    resolveWorkspaceFilePath(path, cwd),
+  );
   const menu: MenuItem[] = [
     ...(hasRenderedView
       ? [
@@ -468,7 +475,8 @@ function TextFile(props: FileProps & { readonly kind: TextView; readonly line?: 
       icon: "doc.on.doc",
       onPress: () => copyText(path),
     },
-    ...(previewsHtml ? urlMenuItems(htmlUrl, m) : []),
+    ...fileTransferMenuItems(fileSource, props.title, m),
+    ...(previewsHtml ? urlMenuItems(htmlUrl, m).filter((item) => item.id === "open") : []),
     ...(file === null
       ? []
       : [
@@ -489,6 +497,12 @@ function TextFile(props: FileProps & { readonly kind: TextView; readonly line?: 
           icon="exclamationmark.triangle"
           title={m(msg("File unavailable"))}
           detail={fileError}
+          actionLabel={
+            CAN_DOWNLOAD_FILES ? m(msg({ context: "verb" })`Download`) : m(msg("Save or share"))
+          }
+          onAction={() =>
+            void transferFile(CAN_DOWNLOAD_FILES ? "download" : "share", fileSource, props.title, m)
+          }
         />
       );
     }
