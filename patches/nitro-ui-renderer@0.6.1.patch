@@ -7500,6 +7500,26 @@ index 3447d5a31fd4697b7b9af81f14036bd85223a5d5..2c2285b042cb699d19f51bfc60db916b
  export {
    ListDataSource,
    type ListDataSourceConfig,
+diff --git a/src/registerApp.ts b/src/registerApp.ts
+index 84166ac4eb123464634989d9a265a718f9912fd8..a1dd85de373eba739f6e9b259bc969957f00ba39 100644
+--- a/src/registerApp.ts
++++ b/src/registerApp.ts
+@@ -1,4 +1,5 @@
+ import 'nitro-ui-runtime'
++import { Platform } from 'nitro-ui-core'
+ import { createElement, type ComponentType } from 'react'
+ import { Application, ViewController, Window } from './hybrids'
+ import { renderRoot } from './renderRoot'
+@@ -14,7 +15,8 @@ import { renderRoot } from './renderRoot'
+ export function registerApp(App: ComponentType): void {
+   Application.registerRoot((scene) => {
+     const controller = new ViewController()
+-    controller.view.setBackgroundColor(0xffffffff)
++    // Android's window already has the app's own background color, so white would only flash through at launch.
++    if (Platform.OS !== 'android') controller.view.setBackgroundColor(0xffffffff)
+     const element = createElement(App)
+     renderRoot(element, controller)
+     return new Window(scene, controller)
 diff --git a/src/specs/ListView.nitro.ts b/src/specs/ListView.nitro.ts
 index 0fbe8682a74ac1b2aa90807dd65cbaacaf3426b9..2a6c13955c644c3598f3e362b88077317a067c88 100644
 --- a/src/specs/ListView.nitro.ts
