@@ -3019,7 +3019,7 @@ index 00e7b1a433b80bb968d4a06f94c48466a3f9d0bc..87274cd5febad2e55415d29ad109416a
    }
  }
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
-index 945081000bda76cb86de3c93b04c544d1a8550e6..769d651f856e40d9852a0b647228d3fac67a065c 100644
+index 945081000bda76cb86de3c93b04c544d1a8550e6..800777d300f4e75e1b10f92e5ad172e5d81d3cfd 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
 @@ -1,24 +1,64 @@
@@ -3397,7 +3397,18 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..769d651f856e40d9852a0b647228d3fa
    }
  
    override fun setRefreshControl(onRefresh: Callback<() -> Unit>, refreshing: Boolean, offset: Double, tint: Double?) {
-@@ -200,6 +499,8 @@ class HybridListView private constructor(
+@@ -189,8 +488,9 @@ class HybridListView private constructor(
+       control.setProgressViewOffset(false, top - diameter, top + target - diameter)
+       refreshOffset = top
+     }
+-    val indicatorColor = tint?.let(ViewState::colorToArgb) ?: Color.BLACK
++    val indicatorColor = tint?.let(ViewState::colorToArgb) ?: RefreshControlTheme.indicator ?: Color.BLACK
+     control.setColorSchemeColors(indicatorColor)
++    RefreshControlTheme.background?.let(control::setProgressBackgroundColorSchemeColor)
+     if (control.isRefreshing != refreshing) control.isRefreshing = refreshing
+   }
+ 
+@@ -200,6 +500,8 @@ class HybridListView private constructor(
      control.addView(recyclerView)
      shell.addView(control)
      refreshLayout = control
@@ -3406,7 +3417,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..769d651f856e40d9852a0b647228d3fa
      scheduleApply()
      return control
    }
-@@ -213,6 +514,8 @@ class HybridListView private constructor(
+@@ -213,6 +515,8 @@ class HybridListView private constructor(
      shell.addView(recyclerView)
      refreshLayout = null
      refreshOffset = null
@@ -3415,7 +3426,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..769d651f856e40d9852a0b647228d3fa
      scheduleApply()
    }
  
-@@ -260,6 +563,7 @@ class HybridListView private constructor(
+@@ -260,6 +564,7 @@ class HybridListView private constructor(
      require(validTop && validRight && validBottom && validLeft) {
        "List contentPadding edges must be finite and non-negative."
      }
@@ -3423,7 +3434,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..769d651f856e40d9852a0b647228d3fa
      contentPadding = padding
      appliedPaddingDensity = null
      scheduleApply()
-@@ -282,6 +586,7 @@ class HybridListView private constructor(
+@@ -282,6 +587,7 @@ class HybridListView private constructor(
      snapshotGeneration += 1
      pendingSnapshot = null
      snapshotCompletion = null
@@ -3431,7 +3442,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..769d651f856e40d9852a0b647228d3fa
      cellRenderer = null
      anchorId = null
      anchorPosition = RecyclerView.NO_POSITION
-@@ -308,25 +613,32 @@ class HybridListView private constructor(
+@@ -308,25 +614,32 @@ class HybridListView private constructor(
      isApplyScheduled = false
      isApplying = true
      try {
@@ -3473,7 +3484,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..769d651f856e40d9852a0b647228d3fa
        val crossAxisPixels = if (horizontal) {
          height.toDouble() - recyclerView.paddingTop - recyclerView.paddingBottom
        } else {
-@@ -335,24 +647,58 @@ class HybridListView private constructor(
+@@ -335,24 +648,58 @@ class HybridListView private constructor(
        val crossAxisSize = crossAxisPixels.coerceAtLeast(0.0) / density
        val crossAxisChanged = appliedCrossAxisSize != crossAxisSize
        appliedCrossAxisSize = crossAxisSize
@@ -3542,7 +3553,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..769d651f856e40d9852a0b647228d3fa
        if (snapshot != null) {
          val animator = recyclerView.itemAnimator
          if (animator == null) {
-@@ -360,6 +706,7 @@ class HybridListView private constructor(
+@@ -360,6 +707,7 @@ class HybridListView private constructor(
          } else {
            animator.isRunning { completeSnapshot(generation) }
          }
@@ -3550,7 +3561,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..769d651f856e40d9852a0b647228d3fa
        }
      } finally {
        isApplying = false
-@@ -369,6 +716,7 @@ class HybridListView private constructor(
+@@ -369,6 +717,7 @@ class HybridListView private constructor(
  
    private fun clearNativeDataSource() {
      needsClearDataSource = false
@@ -3558,7 +3569,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..769d651f856e40d9852a0b647228d3fa
      recyclerView.stopScroll()
      recyclerView.itemAnimator?.endAnimations()
      val previousCount = items.size
-@@ -380,14 +728,46 @@ class HybridListView private constructor(
+@@ -380,14 +729,46 @@ class HybridListView private constructor(
      }
    }
  
@@ -3606,7 +3617,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..769d651f856e40d9852a0b647228d3fa
        CellItem(descriptor, stableId, viewType)
      }
      val difference = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
-@@ -401,7 +781,8 @@ class HybridListView private constructor(
+@@ -401,7 +782,8 @@ class HybridListView private constructor(
        override fun areContentsTheSame(oldItemPosition: Int, newItemPosition: Int): Boolean {
          val oldItem = previous[oldItemPosition].descriptor
          val newItem = next[newItemPosition].descriptor
@@ -3616,7 +3627,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..769d651f856e40d9852a0b647228d3fa
        }
      })
      recyclerView.itemAnimator?.endAnimations()
-@@ -428,9 +809,13 @@ class HybridListView private constructor(
+@@ -428,9 +810,13 @@ class HybridListView private constructor(
      if (isClosed) return
      isClosed = true
      onScroll = null
@@ -3630,7 +3641,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..769d651f856e40d9852a0b647228d3fa
      clearRefreshControl()
      clearDataSource()
      RuntimeResources.unregister(this)
-@@ -496,6 +881,52 @@ class HybridListView private constructor(
+@@ -496,6 +882,52 @@ class HybridListView private constructor(
      val viewType: Int,
    )
  
@@ -3683,7 +3694,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..769d651f856e40d9852a0b647228d3fa
    private class TrackedRow {
      var holder: RecyclerView.ViewHolder? = null
      var itemId = RecyclerView.NO_ID
-@@ -543,9 +974,12 @@ class HybridListView private constructor(
+@@ -543,9 +975,12 @@ class HybridListView private constructor(
      }
    }
  
@@ -3697,7 +3708,7 @@ index 945081000bda76cb86de3c93b04c544d1a8550e6..769d651f856e40d9852a0b647228d3fa
  
      override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
        val width = MeasureSpec.getSize(widthMeasureSpec)
-@@ -554,12 +988,23 @@ class HybridListView private constructor(
+@@ -554,12 +989,23 @@ class HybridListView private constructor(
      }
  
      override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -3779,7 +3790,7 @@ index 0b230f0fe6b88ff2fae3830f334e3affc6bf7723..07c9100e590bc06f677b1c1b80ed9672
      val value = rootState.safeAreaInsets
      val previous = lastSafeAreaInsets
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputView.kt b/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputView.kt
-index dddd9caf2c9c9981fb8ea73f9e1edef44eea9aa6..d8c38197b2acc30fcdbbdb1052c40fe97846a4f4 100644
+index dddd9caf2c9c9981fb8ea73f9e1edef44eea9aa6..33d51a6fd2e61a12e77494e0a04e4e06d30a1726 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputView.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputView.kt
 @@ -1,6 +1,8 @@
@@ -3791,7 +3802,7 @@ index dddd9caf2c9c9981fb8ea73f9e1edef44eea9aa6..d8c38197b2acc30fcdbbdb1052c40fe9
  import android.text.Editable
  import android.text.Selection
  import android.text.SpannableStringBuilder
-@@ -10,6 +12,23 @@ import android.view.inputmethod.EditorInfo
+@@ -10,6 +12,29 @@ import android.view.inputmethod.EditorInfo
  import android.view.inputmethod.InputConnection
  import android.widget.EditText
  import android.widget.TextView
@@ -3799,6 +3810,12 @@ index dddd9caf2c9c9981fb8ea73f9e1edef44eea9aa6..d8c38197b2acc30fcdbbdb1052c40fe9
 +
 +/** The app's colors for every TextInput. */
 +data class TextInputColors(val text: Int, val placeholder: Int, val cursor: Int, val selection: Int)
++
++/** The app's colors for a pull to refresh: the arrow and the disc behind it. */
++object RefreshControlTheme {
++  @Volatile var indicator: Int? = null
++  @Volatile var background: Int? = null
++}
 +
 +/** Colors TextInput with the app's theme. Without colors it follows the Activity theme. */
 +object TextInputTheme {
@@ -3815,7 +3832,7 @@ index dddd9caf2c9c9981fb8ea73f9e1edef44eea9aa6..d8c38197b2acc30fcdbbdb1052c40fe9
  
  internal class NativeTextInputView(context: Context) : EditText(context) {
    var decideEdit: ((String, String) -> String)? = null
-@@ -17,6 +36,7 @@ internal class NativeTextInputView(context: Context) : EditText(context) {
+@@ -17,6 +42,7 @@ internal class NativeTextInputView(context: Context) : EditText(context) {
    var applyingText = false
    private var mutationDepth = 0
    private var compositionStart: String? = null
@@ -3823,7 +3840,7 @@ index dddd9caf2c9c9981fb8ea73f9e1edef44eea9aa6..d8c38197b2acc30fcdbbdb1052c40fe9
  
    init {
      val factory =
-@@ -34,6 +54,54 @@ internal class NativeTextInputView(context: Context) : EditText(context) {
+@@ -34,6 +60,54 @@ internal class NativeTextInputView(context: Context) : EditText(context) {
          override fun afterTextChanged(s: Editable?) = changed()
        }
      )

@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
@@ -57,6 +58,7 @@ internal class T3Menu private constructor(
   private val anchor: View,
   private val title: String?,
   private val gravity: Int,
+  private val at: PointF?,
   private val onSelect: (String) -> Unit,
   private val onDismiss: (() -> Unit)?,
 ) {
@@ -110,14 +112,18 @@ internal class T3Menu private constructor(
     val contentHeight = heights.max()
     val firstHeight = heights.first()
 
-    val anchorTop = location[1]
-    val anchorBottom = anchorTop + anchor.height
+    val anchorTop = location[1] + (at?.y?.roundToInt() ?: 0)
+    val anchorBottom = if (at == null) anchorTop + anchor.height else anchorTop
     val spaceBelow = display.bottom - anchorBottom - gap - edge
     val spaceAbove = anchorTop - display.top - gap - edge
     above = firstHeight > spaceBelow && spaceAbove > spaceBelow
     maxCardHeight = min(contentHeight, if (above) spaceAbove else spaceBelow)
 
-    val anchorStart = location[0] + if (gravity == Gravity.START) 0 else anchor.width - cardWidth
+    val anchorStart = location[0] + when {
+      at != null -> at.x.roundToInt()
+      gravity == Gravity.START -> 0
+      else -> anchor.width - cardWidth
+    }
     val x = anchorStart.coerceIn(display.left + edge, display.right - edge - cardWidth)
     val cardTop = if (above) anchorTop - gap - maxCardHeight else anchorBottom + gap
 
@@ -435,17 +441,18 @@ internal class T3Menu private constructor(
     private const val ICON_PAD = 3f
     private val EMPHASIZED_ACCELERATE = PathInterpolator(0.3f, 0f, 0.8f, 0.15f)
 
-    /** Opens [sections] under [anchor], or over it when there is more room above. */
+    /** Opens [sections] under [anchor], or its point [at], or over it when there is more room above. */
     fun show(
       anchor: View,
       sections: List<T3MenuSection>,
       title: String? = null,
       gravity: Int = Gravity.START,
+      at: PointF? = null,
       onDismiss: (() -> Unit)? = null,
       onSelect: (String) -> Unit,
     ): T3Menu? {
       if (sections.all { it.items.isEmpty() } || anchor.windowToken == null) return null
-      val menu = T3Menu(anchor, title?.takeIf { it.isNotEmpty() }, gravity, onSelect, onDismiss)
+      val menu = T3Menu(anchor, title?.takeIf { it.isNotEmpty() }, gravity, at, onSelect, onDismiss)
       menu.show(sections)
       return menu
     }

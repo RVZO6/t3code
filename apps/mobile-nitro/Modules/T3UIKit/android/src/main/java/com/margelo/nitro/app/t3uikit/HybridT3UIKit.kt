@@ -73,6 +73,7 @@ import com.margelo.nitro.core.callAndForget
 import com.margelo.nitro.navigation.AndroidNavigationChrome
 import com.margelo.nitro.renderer.ActivityAttachment
 import com.margelo.nitro.renderer.AndroidHost
+import com.margelo.nitro.renderer.RefreshControlTheme
 import com.margelo.nitro.renderer.HybridViewController
 import com.margelo.nitro.renderer.HybridViewControllerSpec
 import com.margelo.nitro.renderer.ListScrollActivity
@@ -1526,24 +1527,15 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
       val decor = activity.window.decorView as? ViewGroup ?: return@post
       val density = activity.resources.displayMetrics.density
       val dp = { value: Int -> (value * density).toInt() }
-      val dark =
-        (activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-          Configuration.UI_MODE_NIGHT_YES
-      val bg = if (dark) 0xFF1C1C1E.toInt() else 0xFFFFFFFF.toInt()
-      val fg = if (dark) 0xFFFAFAFA.toInt() else 0xFF18181B.toInt()
-      val muted = 0xFF71717A.toInt()
-      val danger = 0xFFEF4444.toInt()
+      val style = T3MenuStyle.resolve(activity)
+      val fg = style.foreground
+      val muted = style.muted
+      val danger = style.danger
 
       val pill = voicePillView?.takeIf { it.parent === decor } ?: LinearLayout(activity).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         elevation = dp(6).toFloat()
-        background = GradientDrawable().apply {
-          setColor(bg)
-          val radius = dp(18).toFloat()
-          cornerRadii = floatArrayOf(radius, radius, 0f, 0f, 0f, 0f, radius, radius)
-          setStroke(1, if (dark) 0xFF2C2C2E.toInt() else 0xFFE4E4E7.toInt())
-        }
         val params = FrameLayout.LayoutParams(
           ViewGroup.LayoutParams.WRAP_CONTENT,
           dp(36),
@@ -1560,6 +1552,12 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
         }
       }
 
+      pill.background = GradientDrawable().apply {
+        setColor(style.background)
+        val radius = dp(18).toFloat()
+        cornerRadii = floatArrayOf(radius, radius, 0f, 0f, 0f, 0f, radius, radius)
+        setStroke(1, style.border)
+      }
       pill.removeAllViews()
       pill.setPadding(dp(10), 0, dp(8), 0)
       val isRecording = phase == "recording"
@@ -1605,6 +1603,7 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
     mainHandler.post {
       applyTextInputColors(style)
       val activity = runCatching { AndroidHost.activity }.getOrNull()
+      runCatching { JSONObject(style).getJSONObject("material") }.getOrNull()?.let { NativeTheme.update(activity, it) }
       AndroidNavigationChrome.applyNavigationConfig(style, activity)
     }
   }
@@ -1616,6 +1615,8 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
       json.optString(key).takeIf { it.isNotEmpty() }?.let(HybridComposerEditorView::parseColor)
     val json = runCatching { JSONObject(config) }.getOrNull() ?: return
     T3MenuStyle.update(json)
+    RefreshControlTheme.indicator = color(json, "menuAccent")
+    RefreshControlTheme.background = color(json, "menuBg")
     val text = color(json, "inputText") ?: return
     val placeholder = color(json, "inputPlaceholder") ?: return
     confirmColors = color(json, "prominentAction")?.let { bg ->
