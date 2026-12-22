@@ -292,6 +292,8 @@
   "5c8bb123352e3c35": "Cargando archivo...",
   "291a1b5125111d07": "Acciones del archivo",
   "87b847f038d7fdd3": "Vista previa no disponible aquí",
+  "2c2a108aee32383b": ["Descargando ", ["name"]],
+  "5b1c5de444b1e917": "No se pudo descargar el archivo",
   "b2a7d77844630500": "Ábrelo en Safari o compártelo con otra app.",
   "fce66601871797c5": "Vista previa",
   "fa845d24c3cb96c3": "Código fuente",
