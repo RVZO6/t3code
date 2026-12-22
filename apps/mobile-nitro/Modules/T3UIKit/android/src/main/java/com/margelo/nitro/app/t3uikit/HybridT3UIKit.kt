@@ -1630,7 +1630,7 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
     mainHandler.post {
       val activity = runCatching { AndroidHost.activity }.getOrNull()
       applyNavigationStyle(style, activity)
-      LaunchTheme.save(activity ?: AndroidHost.context, style)
+      activity?.let { LaunchTheme.save(it, style) }
     }
   }
 
