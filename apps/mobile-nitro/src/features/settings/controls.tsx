@@ -130,6 +130,9 @@ export function SwitchGlyph(props: {
 }) {
   const theme = useTheme();
   const classic = props.classic === true || Platform.OS !== "ios";
+  // apps/mobile's Android switch takes its thumb and off track from the theme.
+  const themed = Platform.OS === "android" && props.classic !== true;
+  const thumb = props.on ? theme.switchActiveThumb : theme.switchInactiveThumb;
   const width = classic ? 51 : 63;
   const height = classic ? 31 : 28;
   const thumbWidth = classic ? 27 : 39;
@@ -150,16 +153,18 @@ export function SwitchGlyph(props: {
           ? props.classic === true
             ? theme.online
             : theme.switchActiveTrack
-          : theme.appearance === "light"
-            ? "rgba(120, 120, 128, 0.16)"
-            : "rgba(120, 120, 128, 0.32)",
+          : themed
+            ? theme.switchInactiveTrack
+            : theme.appearance === "light"
+              ? "rgba(120, 120, 128, 0.16)"
+              : "rgba(120, 120, 128, 0.32)",
         cornerRadius: height / 2,
         opacity: props.disabled ? 0.5 : 1,
       }}
     >
       <View
         layout={{ width: thumbWidth, height: thumbHeight }}
-        style={{ background: "#ffffff", cornerRadius: thumbHeight / 2 }}
+        style={{ background: themed ? thumb : "#ffffff", cornerRadius: thumbHeight / 2 }}
       />
     </View>
   );

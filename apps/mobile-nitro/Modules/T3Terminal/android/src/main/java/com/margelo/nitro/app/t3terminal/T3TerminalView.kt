@@ -26,6 +26,8 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
+import com.margelo.nitro.app.t3uikit.splitSegmentColor
+import com.margelo.nitro.navigation.AndroidNavigationChrome
 import org.json.JSONArray
 import kotlin.math.max
 
@@ -139,12 +141,9 @@ class T3TerminalView(context: Context) : LinearLayout(context) {
       emitResize()
     }
 
+  private val paletteListener: () -> Unit = { rebuildAccessoryBar() }
+
   var appearanceScheme: String = "dark"
-    set(value) {
-      if (field == value) return
-      field = value
-      rebuildAccessoryBar()
-    }
 
   var sharedGrid: List<Int> = emptyList()
     set(value) {
@@ -348,6 +347,7 @@ class T3TerminalView(context: Context) : LinearLayout(context) {
 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
+    AndroidNavigationChrome.addListener(paletteListener)
     ViewCompat.requestApplyInsets(this)
     if (terminalHandle == 0L && measuredCols > 0 && measuredRows > 0) {
       createTerminal()
@@ -359,6 +359,7 @@ class T3TerminalView(context: Context) : LinearLayout(context) {
   }
 
   override fun onDetachedFromWindow() {
+    AndroidNavigationChrome.removeListener(paletteListener)
     destroyTerminal()
     super.onDetachedFromWindow()
   }
@@ -490,13 +491,13 @@ class T3TerminalView(context: Context) : LinearLayout(context) {
       post { emitResize() }
       return
     }
-    val dark = appearanceScheme != "light"
-    val barBg = if (dark) 0xFF18181B.toInt() else 0xFFF4F4F5.toInt()
-    val keyBg = if (dark) 0xFF27272A.toInt() else 0xFFFFFFFF.toInt()
-    val activeBg = if (dark) 0xFF346BF1.toInt() else 0xFF1B4ED8.toInt()
-    val keyText = if (dark) 0xFFF4F4F5.toInt() else 0xFF18181B.toInt()
-    val activeText = 0xFFFFFFFF.toInt()
-    val dividerColor = if (dark) 0xFF3F3F46.toInt() else 0xFFD4D4D8.toInt()
+    val palette = AndroidNavigationChrome.paletteFor(context)
+    val barBg = palette.headerBg
+    val keyBg = splitSegmentColor(palette)
+    val activeBg = palette.actionBg
+    val keyText = palette.headerFg
+    val activeText = palette.actionFg
+    val dividerColor = palette.borderColor
     accessoryBar.setBackgroundColor(barBg)
     accessoryDivider.setBackgroundColor(dividerColor)
     val padH = (6 * density).toInt()
