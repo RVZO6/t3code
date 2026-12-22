@@ -227,6 +227,9 @@ function buildTheme(themeId: ThemeId, appearance: MobileThemeAppearance) {
     dangerBorder: v["--color-danger-border"],
     primary: v["--color-primary"],
     switchActiveTrack: v["--color-switch-active-track"],
+    switchActiveThumb: v["--color-switch-active-thumb"],
+    switchInactiveTrack: v["--color-switch-inactive-track"],
+    switchInactiveThumb: v["--color-switch-inactive-thumb"],
     primaryForeground: v["--color-primary-foreground"],
     prominentAction: v["--color-prominent-action"],
     prominentActionForeground: v["--color-prominent-action-foreground"],
@@ -412,6 +415,45 @@ function androidMenuColors(v: MobileThemeVariables) {
   };
 }
 
+/** The Activity theme's Material roles, which stock widgets such as pickers and snackbars read. */
+function androidMaterialColors(v: MobileThemeVariables) {
+  const surface = v["--color-screen"];
+  const over = (color: string, background: string = surface) =>
+    flattenThemeColor(color, background);
+  const card = over(v["--color-grouped-card"]);
+  const foreground = over(v["--color-foreground"]);
+  const primary = over(v["--color-primary"]);
+  const primaryContainer = over(themeColorWithAlpha(primary, 0.24), card);
+  const onPrimaryContainer = themeColorWithContrast(foreground, primaryContainer);
+  const secondaryContainer = over(v["--color-secondary"], card);
+  return {
+    color_primary: primary,
+    color_on_primary: over(v["--color-primary-foreground"], primary),
+    color_primary_container: primaryContainer,
+    color_on_primary_container: onPrimaryContainer,
+    color_primary_inverse: themeColorWithContrast(primary, foreground),
+    color_secondary: over(v["--color-foreground-secondary"]),
+    color_on_secondary: surface,
+    color_secondary_container: secondaryContainer,
+    color_on_secondary_container: over(v["--color-secondary-foreground"], secondaryContainer),
+    color_tertiary_container: primaryContainer,
+    color_on_tertiary_container: onPrimaryContainer,
+    color_error: over(v["--color-danger-foreground"]),
+    color_surface: surface,
+    color_surface_container_lowest: over(v["--color-input"]),
+    color_surface_container_low: over(v["--color-sheet-solid"]),
+    color_surface_container: card,
+    color_surface_container_high: card,
+    color_surface_container_highest: over(v["--color-subtle-strong"], card),
+    color_on_surface: foreground,
+    color_on_surface_variant: over(v["--color-foreground-muted"], card),
+    color_surface_inverse: foreground,
+    color_on_surface_inverse: surface,
+    color_outline: over(v["--color-input-border"], card),
+    color_outline_variant: over(v["--color-border"], card),
+  };
+}
+
 /** Encodes Android native chrome & navigation colors matching apps/mobile's exact contrast math. */
 export function buildAndroidChromeConfigJson(input: {
   readonly theme: Theme;
@@ -450,6 +492,7 @@ export function buildAndroidChromeConfigJson(input: {
     prominentAction: v["--color-prominent-action"],
     prominentActionFg: v["--color-prominent-action-foreground"],
     ...androidMenuColors(v),
+    material: androidMaterialColors(v),
     uiFont: input.uiFont ?? "",
     uiFontMedium: input.uiFontMedium ?? "",
     hasConnections,
