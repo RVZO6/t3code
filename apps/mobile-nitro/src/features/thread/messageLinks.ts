@@ -108,6 +108,7 @@ export type MessageLinkMenuItemId =
   | "copy-relative-path"
   | "open-in-diff"
   | "open-file"
+  | "download"
   | "save";
 
 /** apps/mobile's long-press menus for the links that are not plain web links. */
@@ -116,8 +117,8 @@ export function messageLinkMenuItems(
   file: {
     readonly fullPath: string | null;
     readonly relativePath: string | null;
-    /** Whether the file is a kind the app can hand to the share sheet. */
-    readonly shareable?: boolean;
+    /** Whether the device has a Downloads folder to save the file to. */
+    readonly downloadable?: boolean;
     /** Whether a turn of the thread changed the file, so its diff can open at it. */
     readonly changed?: boolean;
   } | null,
@@ -135,7 +136,8 @@ export function messageLinkMenuItems(
         ...(file?.fullPath ? (["copy-full-path"] as const) : []),
         ...(file?.relativePath ? (["copy-relative-path"] as const) : []),
         "open-file",
-        ...(file?.shareable ? (["save"] as const) : []),
+        ...(file.fullPath && file.downloadable ? (["download"] as const) : []),
+        ...(file.fullPath ? (["save"] as const) : []),
       ];
     default:
       return [];

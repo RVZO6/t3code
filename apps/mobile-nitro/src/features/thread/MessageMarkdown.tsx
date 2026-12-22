@@ -27,7 +27,6 @@ import {
 } from "@t3tools/client-runtime/workspace-basename-lookup";
 import { renderCodexInlineDirectivesAsMarkdown } from "@t3tools/shared/codexMarkdownDirectives";
 import { resolveMarkdownLinkPath, resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
-import { hostPreviewMimeTypeFromExtension } from "@t3tools/shared/filePreview";
 import {
   fileBasename,
   isAbsolutePath,
@@ -51,7 +50,7 @@ import type { View as NativeView } from "nitro-ui-renderer/hybrids";
 import { m, type MessageResolver, useMessages } from "../../i18n/messages.ts";
 import { copyText, openUrl } from "../../platform/native.ts";
 import type { DetailRoutes } from "../../routes.ts";
-import { refreshAssetUrl, useAssetUrlState, useImageAssetUrlState } from "../../state/assets.ts";
+import { useAssetUrlState, useImageAssetUrlState } from "../../state/assets.ts";
 import { environmentPresentations } from "../../state/environments.ts";
 import { orchestrationEnvironment } from "../../state/orchestration.ts";
 import { peerLinkEnvironment } from "../../state/peerLinks.ts";
@@ -72,7 +71,8 @@ import { Pressable } from "../../ui/Pressable.tsx";
 import { useAssetImageLoader } from "../../ui/assetImages.ts";
 import { imageLoaderFor, svgImageLoaderFor } from "../../ui/RemoteImage.tsx";
 import { useTheme } from "../../ui/theme.ts";
-import { shareFile, shareUrl, showAlert } from "../../ui/uikit.ts";
+import { shareUrl, showAlert } from "../../ui/uikit.ts";
+import { CAN_DOWNLOAD_FILES, hostFileSource, transferFile } from "../files/fileTransfer.ts";
 import { openLocalPreview } from "../browser/openLocalPreview.ts";
 import { openImagePreview } from "../files/openImagePreview.ts";
 import { VideoFilePreview } from "../files/VideoFilePreview.tsx";
@@ -153,12 +153,12 @@ function threadFilePaths(
     : workspaceRoot !== null
       ? resolveWorkspaceFilePath(resolved, workspaceRoot)
       : null;
-  const name = fileBasename(fullPath ?? resolved);
-  const dot = name.lastIndexOf(".");
-  // apps/mobile offers "Save or share" only for a file it knows how to hand over.
-  const shareable =
-    fullPath !== null && dot >= 0 && hostPreviewMimeTypeFromExtension(name.slice(dot)) !== null;
-  return { open: relativePath ?? resolved, fullPath, relativePath, shareable };
+  return {
+    open: relativePath ?? resolved,
+    fullPath,
+    relativePath,
+    downloadable: CAN_DOWNLOAD_FILES,
+  };
 }
 
 type MessageReply = Pick<OrchestrationV2ProjectedTurnItem, "sourceThreadId" | "sourceItemId">;
@@ -506,7 +506,6 @@ export function useThreadLinkPress(
   );
 }
 
-const MAX_SHARED_FILE_BYTES = 25 * 1024 * 1024;
 const BARE_URL = /https?:\/\/[^\s<>()[\]"'`]+/g;
 
 const MENU_ICONS: Record<MessageLinkMenuItemId, string> = {
@@ -518,6 +517,7 @@ const MENU_ICONS: Record<MessageLinkMenuItemId, string> = {
   "copy-relative-path": "doc.on.doc",
   "open-in-diff": "plusminus",
   "open-file": "doc.text",
+  download: "tray.and.arrow.down",
   save: "square.and.arrow.up",
 };
 
@@ -538,6 +538,8 @@ function menuItemLabel(id: MessageLinkMenuItemId, resolve: MessageResolver): str
       return resolve(msg("Open diff"));
     case "open-file":
       return resolve(msg("Open in file viewer"));
+    case "download":
+      return resolve(msg({ context: "verb" })`Download`);
     case "save":
       return resolve(msg("Save or share"));
   }
@@ -682,6 +684,7 @@ function runLinkMenuAction(
       if (path != null) copyText(formatFilePathForClipboard(path, paths?.fullPath ?? path));
       return;
     }
+    case "download":
     case "save": {
       const fullPath = fileLinkPaths(
         target,
@@ -690,31 +693,12 @@ function runLinkMenuAction(
         environmentHomeDirectory(threadRef.environmentId),
       )?.fullPath;
       if (fullPath == null) return;
-      void refreshAssetUrl(threadRef.environmentId, {
-        _tag: "media-file",
-        threadId: threadRef.threadId,
-        path: fullPath,
-      })
-        .then(async (url) => {
-          if (url === null) return;
-          // The file itself, not its link: a share target wants the document.
-          const download = new AbortController();
-          const response = await fetch(url, { signal: download.signal });
-          if (!response.ok) {
-            download.abort();
-            return;
-          }
-          // The share sheet takes the file through memory, so a large one, or one whose size the
-          // server does not say, goes as its link, and its download stops here.
-          const size = Number(response.headers.get("content-length") ?? Number.NaN);
-          if (!(size <= MAX_SHARED_FILE_BYTES)) {
-            download.abort();
-            shareUrl(url);
-            return;
-          }
-          await shareFile(new Uint8Array(await response.arrayBuffer()), fileBasename(fullPath));
-        })
-        .catch(() => undefined);
+      void transferFile(
+        id === "download" ? "download" : "share",
+        hostFileSource(threadRef.environmentId, threadRef.threadId, fullPath),
+        fileBasename(fullPath),
+        m,
+      );
       return;
     }
   }
