@@ -2,9 +2,8 @@ package com.margelo.nitro.app.t3uikit
 
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.Application
-import android.os.Bundle
 import com.google.android.material.color.ColorResourcesOverride
+import java.lang.ref.WeakReference
 import org.json.JSONObject
 
 /**
@@ -21,8 +20,7 @@ internal object NativeTheme {
     "system_on_surface" to "color_on_surface",
   )
   private var colors: Map<String, Int> = emptyMap()
-  private var applied: Pair<Activity, Map<String, Int>>? = null
-  private var observing = false
+  private var applied: Pair<WeakReference<Activity>, Map<String, Int>>? = null
 
   fun update(activity: Activity?, roles: JSONObject) {
     val next = HashMap<String, Int>()
@@ -31,7 +29,6 @@ internal object NativeTheme {
     }
     colors = next
     if (activity == null) return
-    observe(activity.application)
     apply(activity)
   }
 
@@ -39,7 +36,7 @@ internal object NativeTheme {
   // replaces the material_personalized_* colors and applies the overlay that points the theme at them.
   @SuppressLint("RestrictedApi")
   private fun apply(activity: Activity) {
-    if (colors.isEmpty() || applied == activity to colors) return
+    if (colors.isEmpty() || (applied?.first?.get() === activity && applied?.second == colors)) return
     val override = ColorResourcesOverride.getInstance() ?: return
     val values = HashMap<Int, Int>()
     for ((role, color) in colors) {
@@ -52,31 +49,6 @@ internal object NativeTheme {
         if (id != 0) values[id] = colors[role] ?: continue
       }
     }
-    if (values.isNotEmpty() && override.applyIfPossible(activity, values)) applied = activity to colors
-  }
-
-  /** A recreated Activity starts from the XML palette, and the app does not send its theme again. */
-  private fun observe(application: Application) {
-    if (observing) return
-    observing = true
-    application.registerActivityLifecycleCallbacks(
-      object : Application.ActivityLifecycleCallbacks {
-        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = apply(activity)
-
-        override fun onActivityDestroyed(activity: Activity) {
-          if (applied?.first === activity) applied = null
-        }
-
-        override fun onActivityStarted(activity: Activity) = Unit
-
-        override fun onActivityResumed(activity: Activity) = Unit
-
-        override fun onActivityPaused(activity: Activity) = Unit
-
-        override fun onActivityStopped(activity: Activity) = Unit
-
-        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
-      },
-    )
+    if (values.isNotEmpty() && override.applyIfPossible(activity, values)) applied = WeakReference(activity) to colors
   }
 }
