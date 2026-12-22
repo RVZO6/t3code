@@ -5579,3 +5579,23 @@ index 1202f93186b05b34743ed595975aec61a8b30392..bda6c507c2510139a5446001357f71bb
 +export function setCachedViewLayoutNode(view: View, node: NLNodeRef): void {
 +  layoutNodeCache.set(view, node)
  }
+diff --git a/src/registerApp.ts b/src/registerApp.ts
+index 84166ac4eb123464634989d9a265a718f9912fd8..a1dd85de373eba739f6e9b259bc969957f00ba39 100644
+--- a/src/registerApp.ts
++++ b/src/registerApp.ts
+@@ -1,4 +1,5 @@
+ import 'nitro-ui-runtime'
++import { Platform } from 'nitro-ui-core'
+ import { createElement, type ComponentType } from 'react'
+ import { Application, ViewController, Window } from './hybrids'
+ import { renderRoot } from './renderRoot'
+@@ -14,7 +15,8 @@ import { renderRoot } from './renderRoot'
+ export function registerApp(App: ComponentType): void {
+   Application.registerRoot((scene) => {
+     const controller = new ViewController()
+-    controller.view.setBackgroundColor(0xffffffff)
++    // Android's window already has the app's own background color, so white would only flash through at launch.
++    if (Platform.OS !== 'android') controller.view.setBackgroundColor(0xffffffff)
+     const element = createElement(App)
+     renderRoot(element, controller)
+     return new Window(scene, controller)

@@ -8,7 +8,6 @@ import android.view.View
 import androidx.core.view.WindowCompat
 import com.margelo.nitro.app.t3platform.HybridT3Platform
 import com.margelo.nitro.app.t3uikit.HybridT3UIKit
-import com.margelo.nitro.navigation.AndroidNavigationChrome
 import com.margelo.nitroui.runtime.NitroActivity
 import org.json.JSONObject
 
@@ -28,7 +27,7 @@ class MainActivity : NitroActivity() {
         View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
     }
     WindowCompat.setDecorFitsSystemWindows(window, false)
-    AndroidNavigationChrome.applyWindowChrome(this)
+    HybridT3UIKit.restoreNavigationStyle(this)
     if (savedInstanceState == null && !launchedFromHistory) {
       forwardIntent(intent)
     }

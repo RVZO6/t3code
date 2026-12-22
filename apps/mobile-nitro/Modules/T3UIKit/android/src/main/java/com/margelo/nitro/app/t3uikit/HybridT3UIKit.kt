@@ -1601,32 +1601,11 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
 
   override fun setAndroidNavigationStyle(style: String) {
     mainHandler.post {
-      applyTextInputColors(style)
       val activity = runCatching { AndroidHost.activity }.getOrNull()
-      runCatching { JSONObject(style).getJSONObject("material") }.getOrNull()?.let { NativeTheme.update(activity, it) }
-      AndroidNavigationChrome.applyNavigationConfig(style, activity)
+      applyNavigationStyle(style, activity)
+      LaunchTheme.save(activity ?: AndroidHost.context, style)
     }
   }
-
-  // Nitro UI's TextInput takes no color props, so the theme's colors ride on the chrome config.
-  // A bundle that predates them leaves the inputs on the Activity theme.
-  private fun applyTextInputColors(config: String) {
-    fun color(json: JSONObject, key: String): Int? =
-      json.optString(key).takeIf { it.isNotEmpty() }?.let(HybridComposerEditorView::parseColor)
-    val json = runCatching { JSONObject(config) }.getOrNull() ?: return
-    T3MenuStyle.update(json)
-    RefreshControlTheme.indicator = color(json, "menuAccent")
-    RefreshControlTheme.background = color(json, "menuBg")
-    val text = color(json, "inputText") ?: return
-    val placeholder = color(json, "inputPlaceholder") ?: return
-    confirmColors = color(json, "prominentAction")?.let { bg ->
-      color(json, "prominentActionFg")?.let { fg -> bg to fg }
-    }
-    val cursor = color(json, "inputCursor") ?: return
-    val selection = (cursor and 0x00FFFFFF) or (0x52 shl 24)
-    TextInputTheme.colors = TextInputColors(text, placeholder, cursor, selection)
-  }
-
 
   override fun chromePosture(): String = "phone"
 
@@ -1675,6 +1654,40 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
     private var hardwareCommandCallback: Callback<(command: String) -> Unit>? = null
     var composeTabCallback: Callback<() -> Unit>? = null
       private set
+
+    /**
+     * Applies the last theme the app sent, before the first frame. JavaScript sends it again only after
+     * that frame, which would otherwise draw the default palette first. Call from the Activity's onCreate.
+     */
+    fun restoreNavigationStyle(activity: FragmentActivity) {
+      val style = LaunchTheme.load(activity)
+      if (style == null) AndroidNavigationChrome.applyWindowChrome(activity) else applyNavigationStyle(style, activity)
+    }
+
+    private fun applyNavigationStyle(style: String, activity: FragmentActivity?) {
+      applyTextInputColors(style)
+      runCatching { JSONObject(style).getJSONObject("material") }.getOrNull()?.let { NativeTheme.update(activity, it) }
+      AndroidNavigationChrome.applyNavigationConfig(style, activity)
+    }
+
+    // Nitro UI's TextInput takes no color props, so the theme's colors ride on the chrome config.
+    // A bundle that predates them leaves the inputs on the Activity theme.
+    private fun applyTextInputColors(config: String) {
+      fun color(json: JSONObject, key: String): Int? =
+        json.optString(key).takeIf { it.isNotEmpty() }?.let(HybridComposerEditorView::parseColor)
+      val json = runCatching { JSONObject(config) }.getOrNull() ?: return
+      T3MenuStyle.update(json)
+      RefreshControlTheme.indicator = color(json, "menuAccent")
+      RefreshControlTheme.background = color(json, "menuBg")
+      val text = color(json, "inputText") ?: return
+      val placeholder = color(json, "inputPlaceholder") ?: return
+      confirmColors = color(json, "prominentAction")?.let { bg ->
+        color(json, "prominentActionFg")?.let { fg -> bg to fg }
+      }
+      val cursor = color(json, "inputCursor") ?: return
+      val selection = (cursor and 0x00FFFFFF) or (0x52 shl 24)
+      TextInputTheme.colors = TextInputColors(text, placeholder, cursor, selection)
+    }
 
     fun handleHardwareKeyEvent(event: KeyEvent): Boolean {
       if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) return false
