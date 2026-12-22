@@ -366,6 +366,18 @@ export function shareBase64File(base64: string, fileName: string): Promise<boole
   return native.shareFile(base64, fileName);
 }
 
+/** The system share sheet for the file at `url`, whatever its size. Rejects when it cannot open. */
+export function shareFileFromUrl(url: string, fileName: string): Promise<void> {
+  native ??= new T3UIKit();
+  return native.shareFileFromURL(url, fileName);
+}
+
+/** See T3UIKit.downloadFile. */
+export function downloadFile(url: string, fileName: string, toastMessage: string): void {
+  native ??= new T3UIKit();
+  native.downloadFile(url, fileName, toastMessage);
+}
+
 /** The system viewer over one cache file: Quick Look on iOS, an app the user picks on Android. */
 export function previewCacheFile(path: string, name: string): void {
   native ??= new T3UIKit();
