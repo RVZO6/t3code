@@ -332,7 +332,7 @@ function AttachmentText(props: {
             onPress: () => copyText(content.text),
           },
         ]),
-    ...urlMenuItems(props.url, m),
+    ...urlMenuItems(props.url, m, { name: props.name, mimeType: props.mimeType }),
   ];
 
   return (
