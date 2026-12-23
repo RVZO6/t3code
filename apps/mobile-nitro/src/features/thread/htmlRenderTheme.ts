@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import {
   HTML_RENDER_DEFAULT_FONTS,
   htmlRenderTheme,
@@ -8,27 +7,25 @@ import {
   DEFAULT_MOBILE_THEME_ID,
   getMobileThemeColors,
   getMobileThemeVariables,
-  type MobileThemeAppearance,
   nativeColors,
 } from "@t3tools/shared/mobileTheme";
-import { preferencesAtom } from "../../state/preferences.ts";
-import type { ThemeId } from "../../state/preferences.logic.ts";
 import {
   materialYouPaletteToMobileThemeVariables,
   readSystemColorPalettes,
 } from "../../ui/materialYou.ts";
-import { useTheme } from "../../ui/theme.ts";
+import { type Theme, useTheme } from "../../ui/theme.ts";
 
-const cache = new Map<string, HtmlRenderTheme>();
+// By app theme, which is a new object once the wallpaper changes Material You's colors.
+const cache = new WeakMap<Theme, HtmlRenderTheme>();
 
 /**
  * apps/mobile's mobileHtmlRenderTheme: the app theme as CSS variables for HTML renders and MCP
  * apps. WebViews cannot load bundled fonts, so it uses system stacks.
  * One object per theme, so a changed identity means a changed theme.
  */
-function themeFor(themeId: ThemeId, appearance: MobileThemeAppearance): HtmlRenderTheme {
-  const key = `${themeId}:${appearance}`;
-  let theme = cache.get(key);
+function themeFor(appTheme: Theme): HtmlRenderTheme {
+  const { id: themeId, appearance } = appTheme;
+  let theme = cache.get(appTheme);
   if (theme === undefined) {
     const systemPalette =
       themeId === "material-you" ? (readSystemColorPalettes()?.[appearance] ?? null) : null;
@@ -57,16 +54,11 @@ function themeFor(themeId: ThemeId, appearance: MobileThemeAppearance): HtmlRend
       appearance,
       HTML_RENDER_DEFAULT_FONTS,
     );
-    cache.set(key, theme);
+    cache.set(appTheme, theme);
   }
   return theme;
 }
 
 export function useHtmlRenderTheme(): HtmlRenderTheme {
-  const appearance = useTheme().appearance;
-  const preferences = useAtomValue(preferencesAtom);
-  return themeFor(
-    appearance === "dark" ? preferences.darkThemeId : preferences.lightThemeId,
-    appearance,
-  );
+  return themeFor(useTheme());
 }
