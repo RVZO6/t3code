@@ -6,7 +6,6 @@ import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
 import android.content.res.ColorStateList
-import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -36,12 +35,11 @@ class AgentActivityWidgetProvider : AppWidgetProvider() {
     val raw = context.getSharedPreferences("t3-widgets", Context.MODE_PRIVATE)
       .getString("AgentActivity", null)
     val payload = raw?.let { runCatching { JSONObject(it) }.getOrNull() }
-    val isDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-      Configuration.UI_MODE_NIGHT_YES
-
-    val bgColor = Color.parseColor(if (isDark) "#1C1C1E" else "#FFFFFF")
-    val primaryColor = Color.parseColor(if (isDark) "#FFFFFF" else "#111827")
-    val secondaryColor = Color.parseColor(if (isDark) "#AEAEB2" else "#6B7280")
+    val palette = HomeWidgetProvider.Palette.from(context, payload?.optJSONObject("theme"))
+    val isDark = palette.isDark
+    val bgColor = palette.background
+    val primaryColor = palette.foreground
+    val secondaryColor = palette.secondary
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       views.setColorStateList(

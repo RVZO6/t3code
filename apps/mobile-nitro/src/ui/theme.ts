@@ -17,9 +17,11 @@ import { useSyncExternalStore } from "react";
 import { Platform } from "nitro-ui-core";
 import { Appearance } from "nitro-ui-renderer";
 
+import { onAppStateChange } from "../platform/deviceSignals.ts";
 import { preferencesAtom } from "../state/preferences.ts";
 import type { ThemeId } from "../state/preferences.logic.ts";
 import {
+  type MaterialYouPalettes,
   materialYouPaletteToMobileThemeVariables,
   readSystemColorPalettes,
 } from "./materialYou.ts";
@@ -161,6 +163,9 @@ function withVisibleSelection(variables: MobileThemeVariables): MobileThemeVaria
   };
 }
 
+// What the built Material You themes were made from; undefined until one is.
+let systemPalettes: MaterialYouPalettes | null | undefined;
+
 /** apps/mobile's theme tokens for a color theme, under the names Nitro's components use. */
 function buildTheme(
   themeId: ThemeId,
@@ -172,14 +177,11 @@ function buildTheme(
     appearance,
     customThemes,
   );
-  const systemPalettes = themeId === "material-you" ? readSystemColorPalettes() : null;
-  const materialYou = themeId === "material-you" && systemPalettes !== null;
+  const palettes =
+    themeId === "material-you" ? (systemPalettes ??= readSystemColorPalettes()) : null;
+  const materialYou = palettes !== null;
   const resolved = materialYou
-    ? materialYouPaletteToMobileThemeVariables(
-        systemPalettes[appearance],
-        appearance,
-        baseVariables,
-      )
+    ? materialYouPaletteToMobileThemeVariables(palettes[appearance], appearance, baseVariables)
     : baseVariables;
   // Material You keeps its palette's own selection roles, as it does in apps/mobile.
   const v =
@@ -191,6 +193,7 @@ function buildTheme(
   // Clerk's profile pages keep its build-time palette (the default theme) under any app theme.
   const clerk = getMobileThemeVariables(DEFAULT_MOBILE_THEME_ID, appearance);
   return {
+    id: themeId,
     /** Every theme variable, for roles with no name here (the markdown palette). */
     variables: v,
     /** Whether the wallpaper palette applied, so chrome follows apps/mobile's Material You math. */
@@ -246,6 +249,9 @@ function buildTheme(
     userBubble: v["--color-user-bubble"],
     userBubbleForeground: v["--color-user-bubble-foreground"],
     userBubbleForegroundMuted: v["--color-user-bubble-foreground-muted"],
+    // The blue pill is apps/mobile's own. Secondary, because a light Material You bubble is primary.
+    voice: materialYou ? v["--color-secondary"] : "#087AFF",
+    voiceForeground: materialYou ? v["--color-secondary-foreground"] : "#ffffff",
     codeBackground: v["--color-md-code-bg"],
     placeholder: v["--color-placeholder"],
     icon: v["--color-icon"],
@@ -272,40 +278,65 @@ function buildTheme(
 
 export type Theme = ReturnType<typeof buildTheme>;
 
-const cache = new Map<string, Theme>();
+/** Themes built so far, by id and appearance. A new map once the wallpaper's colors change. */
+type ThemeCache = Map<string, Theme>;
 
 const customCache = new WeakMap<ThemeDefinition, Map<MobileThemeAppearance, Theme>>();
 
-/** Themes are kept by id, and added ones by their definition, which an edit replaces. */
+function createSurroundings() {
+  const themes: ThemeCache = new Map();
+  return { light: { appearance: "light", themes }, dark: { appearance: "dark", themes } } as const;
+}
+
+let surroundings = createSurroundings();
+
+/**
+ * Themes are kept by id, and added ones by their definition, which an edit replaces.
+ * While rendering, pass `themes` from {@linkcode useThemes}: React Compiler reuses the result until
+ * an argument changes, so without it a component would keep the old wallpaper's colors.
+ */
 export function themeFor(
   themeId: ThemeId,
   appearance: MobileThemeAppearance,
   customThemes: ReadonlyArray<ThemeDefinition>,
+  themes: ThemeCache = surroundings[appearance].themes,
 ): Theme {
   const custom = findCustomMobileTheme(themeId, customThemes);
   if (custom !== undefined) {
-    let themes = customCache.get(custom);
-    if (themes === undefined) {
-      themes = new Map();
-      customCache.set(custom, themes);
+    let built = customCache.get(custom);
+    if (built === undefined) {
+      built = new Map();
+      customCache.set(custom, built);
     }
-    let theme = themes.get(appearance);
+    let theme = built.get(appearance);
     if (theme === undefined) {
       theme = buildTheme(themeId, appearance, customThemes);
-      themes.set(appearance, theme);
+      built.set(appearance, theme);
     }
     return theme;
   }
   const key = `${themeId}:${appearance}`;
-  let theme = cache.get(key);
+  let theme = themes.get(key);
   if (theme === undefined) {
     theme = buildTheme(themeId, appearance, customThemes);
-    cache.set(key, theme);
+    themes.set(key, theme);
   }
   return theme;
 }
 
 const appearanceListeners = new Set<() => void>();
+let stopPaletteRefresh: (() => void) | undefined;
+
+/** The wallpaper can change while the app is in the background, which keeps its components mounted. */
+function refreshSystemPalettes(state: string) {
+  if (state !== "active" || systemPalettes === undefined) return;
+  const next = readSystemColorPalettes();
+  if (JSON.stringify(next) === JSON.stringify(systemPalettes)) return;
+  systemPalettes = next;
+  surroundings = createSurroundings();
+  for (const notify of appearanceListeners) notify();
+}
+
 let observedAppearance: ReturnType<typeof Appearance.getColorScheme> | undefined;
 let nativeAppearanceSubscription:
   | ReturnType<typeof Appearance.addOnColorSchemeChangedListener>
@@ -321,6 +352,7 @@ function subscribeAppearance(listener: () => void): () => void {
       for (const notify of appearanceListeners) notify();
     });
     observedAppearance = Appearance.getColorScheme();
+    if (Platform.OS === "android") stopPaletteRefresh = onAppStateChange(refreshSystemPalettes);
   }
   return () => {
     appearanceListeners.delete(listener);
@@ -328,22 +360,29 @@ function subscribeAppearance(listener: () => void): () => void {
     nativeAppearanceSubscription?.remove();
     nativeAppearanceSubscription = undefined;
     observedAppearance = undefined;
+    stopPaletteRefresh?.();
+    stopPaletteRefresh = undefined;
   };
 }
 
-function getAppearance() {
-  return observedAppearance ?? Appearance.getColorScheme();
+function getSurroundings() {
+  const appearance = observedAppearance ?? Appearance.getColorScheme();
+  return appearance === "dark" ? surroundings.dark : surroundings.light;
+}
+
+/** The `themes` argument of {@linkcode themeFor}. */
+export function useThemes(): ThemeCache {
+  return useSyncExternalStore(subscribeAppearance, getSurroundings).themes;
 }
 
 /** The chosen color theme for the current appearance, like apps/mobile's per-appearance themes. */
 export function useTheme(): Theme {
-  const appearance =
-    useSyncExternalStore(subscribeAppearance, getAppearance) === "dark" ? "dark" : "light";
+  const { appearance, themes } = useSyncExternalStore(subscribeAppearance, getSurroundings);
   const themeId = useAtomValue(preferencesAtom, (preferences) =>
     appearance === "dark" ? preferences.darkThemeId : preferences.lightThemeId,
   );
   const customThemes = useAtomValue(preferencesAtom, (preferences) => preferences.customThemes);
-  return themeFor(themeId, appearance, customThemes);
+  return themeFor(themeId, appearance, customThemes, themes);
 }
 
 /** apps/mobile's projectMonogramColor: a stable hue from the project's name. */
