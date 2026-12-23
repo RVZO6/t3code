@@ -3,7 +3,7 @@ import { Platform } from "nitro-ui-core";
 import { useIsSplitExpanded, useSplitRole } from "../navigation/splitView.ts";
 import { useIOSChromePosture } from "./chromePosture.ts";
 import { useSafeAreaEdges } from "./safeArea.ts";
-import { bottomBarLine } from "./uikit.ts";
+import { bottomBarLine, composeFabSize } from "./uikit.ts";
 
 /**
  * How much of the screen's bottom is covered: system bars plus the app's own chrome over this
@@ -54,6 +54,27 @@ export function useFloatingBottom(gap: number, minInset = 0): number {
   const toolbarTop = useSidebarToolbarTop();
   if (toolbarTop !== undefined) return toolbarTop + gap;
   return barLine ?? Math.max(bottom, minInset) + gap;
+}
+
+/** Room the compose button keeps on every side, which its safe area counts above it. */
+const COMPOSE_BUTTON_GUTTER = 16;
+
+/**
+ * Where chrome goes to share the compose button's row: `bottom` lines up with it and `end` is the
+ * width it takes from the screen's end edge. Undefined while no button floats over this screen.
+ */
+export function useComposeButtonRow():
+  | { readonly height: number; readonly bottom: number; readonly end: number }
+  | undefined {
+  // The safe area changes whenever the button shows, hides or moves.
+  const bottom = useBottomInset();
+  const size = composeFabSize();
+  if (size === undefined) return undefined;
+  return {
+    height: size,
+    bottom: Math.max(0, bottom - COMPOSE_BUTTON_GUTTER - size),
+    end: COMPOSE_BUTTON_GUTTER + size,
+  };
 }
 
 /** The tab bar's line when it sits beside this screen rather than below it. */
