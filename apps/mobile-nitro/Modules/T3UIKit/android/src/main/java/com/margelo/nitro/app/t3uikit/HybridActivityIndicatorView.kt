@@ -11,22 +11,29 @@ import com.margelo.nitro.renderer.ViewState
 class HybridActivityIndicatorView
 private constructor(
   override val nativeState: ViewState,
+  private val spinner: ProgressBar,
 ) : HybridActivityIndicatorViewSpec(), NativeView, ViewOperations by nativeState {
+  override var color: String = ""
+    set(value) {
+      if (field == value) return
+      field = value
+      applyColor()
+    }
+
   init {
     nativeState.bind(this)
+    applyColor()
+  }
+
+  private fun applyColor() {
+    val tint = HybridComposerEditorView.parseColor(color) ?: T3MenuStyle.resolve(spinner.context).muted
+    spinner.indeterminateTintList = ColorStateList.valueOf(tint)
   }
 
   companion object : HybridActivityIndicatorViewSpec.Companion {
     override fun constructor(): HybridActivityIndicatorView {
-      val context = AndroidHost.context
-      // apps/mobile's spinners are muted, not Material's primary.
-      val muted = T3MenuStyle.resolve(context).muted
-      val view =
-        ProgressBar(context).apply {
-          isIndeterminate = true
-          indeterminateTintList = ColorStateList.valueOf(muted)
-        }
-      return HybridActivityIndicatorView(ViewState(view))
+      val spinner = ProgressBar(AndroidHost.context).apply { isIndeterminate = true }
+      return HybridActivityIndicatorView(ViewState(spinner), spinner)
     }
   }
 }

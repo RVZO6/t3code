@@ -69,6 +69,7 @@ function materialTone(color: string, tone: number): string {
   return hexFromArgb(Hct.from(source.hue, source.chroma, tone).toInt());
 }
 
+/** Names every token rather than spreading `base`, so a new one fails to compile until it is mapped. */
 export function materialYouPaletteToMobileThemeVariables(
   palette: MaterialYouPalette,
   appearance: MobileThemeAppearance,
@@ -80,7 +81,6 @@ export function materialYouPaletteToMobileThemeVariables(
   const markdownBody = materialTone(palette.onSurfaceVariant, dark ? 90 : 10);
 
   return {
-    ...base,
     "--color-screen": palette.surface,
     "--color-sheet": themeColorWithAlpha(palette.surfaceContainerLow, 0.98),
     "--color-sheet-solid": palette.surfaceContainerLow,
@@ -116,6 +116,8 @@ export function materialYouPaletteToMobileThemeVariables(
     "--color-primary": palette.primary,
     "--color-primary-foreground": palette.onPrimary,
     "--color-primary-text": palette.primary,
+    "--color-prominent-action": palette.primary,
+    "--color-prominent-action-foreground": palette.onPrimary,
     "--color-primary-shadow": themeColorWithAlpha(palette.scrim, dark ? 0.22 : 0.18),
     "--color-secondary": palette.secondaryContainer,
     "--color-secondary-foreground": palette.onSecondaryContainer,
@@ -127,6 +129,10 @@ export function materialYouPaletteToMobileThemeVariables(
     "--color-danger": palette.errorContainer,
     "--color-danger-border": themeColorWithAlpha(palette.onErrorContainer, dark ? 0.42 : 0.5),
     "--color-danger-foreground": palette.onErrorContainer,
+    // Material has no warning role.
+    "--color-warning": base["--color-warning"],
+    "--color-warning-border": base["--color-warning-border"],
+    "--color-warning-foreground": base["--color-warning-foreground"],
     "--color-update": palette.primaryContainer,
     "--color-update-foreground": palette.onPrimaryContainer,
     "--color-input": palette.surfaceContainerLowest,

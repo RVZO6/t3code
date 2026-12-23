@@ -184,7 +184,7 @@ function VideoActionBar(props: {
           style={{ background, cornerRadius: 999 }}
         >
           {busy === "save" ? (
-            <ActivityIndicator />
+            <ActivityIndicator color={foreground} />
           ) : (
             <Icon
               name={saved ? "checkmark" : "tray.and.arrow.down"}
@@ -221,7 +221,7 @@ function VideoActionBar(props: {
           style={{ background, cornerRadius: 999 }}
         >
           {busy === "share" ? (
-            <ActivityIndicator />
+            <ActivityIndicator color={foreground} />
           ) : (
             <Icon
               name="square.and.arrow.up"
@@ -253,7 +253,7 @@ function VideoActionBar(props: {
           style={props.dark ? { background, cornerRadius: 22 } : undefined}
         >
           {busy === "share" ? (
-            <ActivityIndicator />
+            <ActivityIndicator color={foreground} />
           ) : (
             <Icon
               name="square.and.arrow.up"
