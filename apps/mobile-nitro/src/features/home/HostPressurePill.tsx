@@ -98,11 +98,13 @@ function useNowMinuteMs(): number {
 const GUTTER = 16;
 const PILL_HEIGHT = 44;
 const ENTER_SECONDS = 0.2;
-const OPEN_SECONDS = 0.24;
-const CLOSE_SECONDS = 0.12;
+/** Springs without bounce: about 94% of the way at this time, then a glide to rest. */
+const OPEN_SECONDS = 0.22;
+const CLOSE_SECONDS = 0.1;
+const CLOSE_REST_SECONDS = CLOSE_SECONDS * 1.8;
 const DISMISS_SECONDS = 0.1;
 /** By now a closing card has shrunk clear of the compose button. */
-const COMPOSE_RETURN_MS = 80;
+const COMPOSE_RETURN_MS = 95;
 
 /**
  * Android lays the screen out once after a commit, putting views at their final frames. An animation
@@ -252,14 +254,14 @@ function WarningCard(props: {
     if (phase === "open") {
       showPill();
       return afterLayoutPass(() => {
-        resize.current = card.animate(OPEN_SECONDS, AnimationCurve.EaseOut, showFull);
+        resize.current = card.animateSpring(OPEN_SECONDS, 1, showFull);
         resize.current.startAnimation();
       });
     }
     return afterLayoutPass(() => {
-      resize.current = card.animate(CLOSE_SECONDS, AnimationCurve.EaseOut, showPill);
+      resize.current = card.animateSpring(CLOSE_SECONDS, 1, showPill);
       resize.current.startAnimation();
-      timer.current = setTimeout(() => setPhase("closed"), CLOSE_SECONDS * 1000);
+      timer.current = setTimeout(() => setPhase("closed"), CLOSE_REST_SECONDS * 1000);
     });
   }, [phase]);
 
