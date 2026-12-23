@@ -48,7 +48,7 @@ import {
 import { MenuChevron, MenuOverlay } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
-import { themeFor, useTheme } from "../../ui/theme.ts";
+import { themeFor, useTheme, useThemes } from "../../ui/theme.ts";
 import { ChoiceMenuRow, Note, ToggleRow } from "./controls.tsx";
 import { AddThemeCard, CustomThemeMenu } from "./CustomThemes.tsx";
 import { ThemePreviewPane } from "./ThemePreviewPane.tsx";
@@ -144,6 +144,7 @@ function ModeCard(props: {
 }) {
   const theme = useTheme();
   const customThemes = useAtomValue(preferencesAtom, (preferences) => preferences.customThemes);
+  const themes = useThemes();
   const panes: ReadonlyArray<MobileThemeAppearance> =
     props.mode === "auto" ? ["light", "dark"] : [props.mode];
   return (
@@ -167,7 +168,7 @@ function ModeCard(props: {
           {panes.map((appearance) => (
             <ThemePreviewPane
               key={appearance}
-              tokens={themeFor(props.themeIds[appearance], appearance, customThemes)}
+              tokens={themeFor(props.themeIds[appearance], appearance, customThemes, themes)}
             />
           ))}
         </View>
