@@ -97,9 +97,12 @@ function useNowMinuteMs(): number {
 
 const GUTTER = 16;
 const PILL_HEIGHT = 44;
-const OPEN_SECONDS = 0.3;
-const CLOSE_SECONDS = 0.2;
-const DISMISS_SECONDS = 0.12;
+const ENTER_SECONDS = 0.2;
+const OPEN_SECONDS = 0.24;
+const CLOSE_SECONDS = 0.12;
+const DISMISS_SECONDS = 0.1;
+/** By now a closing card has shrunk clear of the compose button. */
+const COMPOSE_RETURN_MS = 80;
 
 /**
  * Android lays the screen out once after a commit, putting views at their final frames. An animation
@@ -196,6 +199,7 @@ function WarningCard(props: {
   const pillFrame = useRef<ReturnType<ViewRef["getFrame"]> | null>(null);
   const resize = useRef<ReturnType<ViewRef["animate"]> | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const composeReturn = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const open = () => {
     pillFrame.current = cardRef.current?.getFrame() ?? null;
@@ -209,7 +213,7 @@ function WarningCard(props: {
     card.opacity = 0;
     card.setScale(0.9, 0.9, 1);
     card
-      .animate(CLOSE_SECONDS, AnimationCurve.EaseOut, () => {
+      .animate(ENTER_SECONDS, AnimationCurve.EaseOut, () => {
         card.opacity = 1;
         card.setScale(1, 1, 1);
       })
@@ -259,11 +263,14 @@ function WarningCard(props: {
     });
   }, [phase]);
 
-  const coversCompose = phase !== "closed" && focused && besideWidth !== undefined;
+  const coversCompose = phase === "open" && focused && besideWidth !== undefined;
   useLayoutEffect(() => {
     if (!coversCompose) return;
+    clearTimeout(composeReturn.current);
     setComposeFabTucked(true);
-    return () => setComposeFabTucked(false);
+    return () => {
+      composeReturn.current = setTimeout(() => setComposeFabTucked(false), COMPOSE_RETURN_MS);
+    };
   }, [coversCompose]);
 
   // Touching anything else closes the card. A tap recognizer would ripple over the whole list.

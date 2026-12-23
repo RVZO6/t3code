@@ -467,7 +467,7 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
       .alpha(if (tucked) 0f else 1f)
       .scaleX(scale)
       .scaleY(scale)
-      .setDuration(if (tucked) 150L else 250L)
+      .setDuration(if (tucked) 120L else 150L)
       .setInterpolator(PathInterpolator(0.05f, 0.7f, 0.1f, 1f))
       .start()
   }
