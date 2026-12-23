@@ -6,26 +6,21 @@ import {
 } from "@t3tools/shared/htmlRender";
 import {
   DEFAULT_MOBILE_THEME_ID,
-  findCustomMobileTheme,
   getMobileThemeColors,
   getMobileThemeVariables,
-  type MobileThemeAppearance,
   nativeColors,
 } from "@t3tools/shared/mobileTheme";
 import type { ThemeDefinition } from "@t3tools/shared/themePalettes";
 import { preferencesAtom } from "../../state/preferences.ts";
-import type { ThemeId } from "../../state/preferences.logic.ts";
 import {
   materialYouPaletteToMobileThemeVariables,
   readSystemColorPalettes,
 } from "../../ui/materialYou.ts";
-import { useTheme } from "../../ui/theme.ts";
+import { type Theme, useTheme } from "../../ui/theme.ts";
 
-// `custom` is the added theme it was built from; an edit replaces that object under the same id.
-const cache = new Map<
-  string,
-  { readonly custom: ThemeDefinition | undefined; readonly theme: HtmlRenderTheme }
->();
+// By app theme, which is a new object once an added theme is edited or the wallpaper changes
+// Material You's colors.
+const cache = new WeakMap<Theme, HtmlRenderTheme>();
 
 /**
  * apps/mobile's mobileHtmlRenderTheme: the app theme as CSS variables for HTML renders and MCP
@@ -33,14 +28,11 @@ const cache = new Map<
  * One object per theme, so a changed identity means a changed theme.
  */
 function themeFor(
-  themeId: ThemeId,
-  appearance: MobileThemeAppearance,
+  appTheme: Theme,
   customThemes: ReadonlyArray<ThemeDefinition>,
 ): HtmlRenderTheme {
-  const custom = findCustomMobileTheme(themeId, customThemes);
-  const key = `${themeId}:${appearance}`;
-  const cached = cache.get(key);
-  let theme = cached?.custom === custom ? cached?.theme : undefined;
+  const { id: themeId, appearance } = appTheme;
+  let theme = cache.get(appTheme);
   if (theme === undefined) {
     const systemPalette =
       themeId === "material-you" ? (readSystemColorPalettes()?.[appearance] ?? null) : null;
@@ -69,17 +61,12 @@ function themeFor(
       appearance,
       HTML_RENDER_DEFAULT_FONTS,
     );
-    cache.set(key, { custom, theme });
+    cache.set(appTheme, theme);
   }
   return theme;
 }
 
 export function useHtmlRenderTheme(): HtmlRenderTheme {
-  const appearance = useTheme().appearance;
-  const preferences = useAtomValue(preferencesAtom);
-  return themeFor(
-    appearance === "dark" ? preferences.darkThemeId : preferences.lightThemeId,
-    appearance,
-    preferences.customThemes,
-  );
+  const customThemes = useAtomValue(preferencesAtom, (preferences) => preferences.customThemes);
+  return themeFor(useTheme(), customThemes);
 }
