@@ -139,7 +139,7 @@ export function ChoiceRow(props: {
 /**
  * alpha.17 has no UISwitch host, so this draws one; it only draws, the caller handles taps. It is
  * apps/mobile's ThemedSwitch: iOS 26's wide capsule on the theme's switch track. `classic` keeps
- * the earlier round green switch for the model picker, whose look is its own.
+ * the earlier round green switch for the iOS model picker, whose look is its own.
  */
 export function SwitchGlyph(props: {
   readonly on: boolean;
@@ -147,9 +147,10 @@ export function SwitchGlyph(props: {
   readonly classic?: boolean;
 }) {
   const theme = useTheme();
-  const classic = props.classic === true || Platform.OS !== "ios";
+  const themed = Platform.OS === "android";
+  const green = props.classic === true && !themed;
+  const classic = green || Platform.OS !== "ios";
   // apps/mobile's Android switch takes its thumb and off track from the theme.
-  const themed = Platform.OS === "android" && props.classic !== true;
   const thumb = props.on ? theme.switchActiveThumb : theme.switchInactiveThumb;
   const width = classic ? 51 : 63;
   const height = classic ? 31 : 28;
@@ -168,7 +169,7 @@ export function SwitchGlyph(props: {
       style={{
         // UISwitch's off track is the system fill, not a border color.
         background: props.on
-          ? props.classic === true
+          ? green
             ? theme.online
             : theme.switchActiveTrack
           : themed
