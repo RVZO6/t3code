@@ -310,6 +310,18 @@ export function setComposeTabHidden(hidden: boolean): void {
   native.setComposeFabShown(true);
 }
 
+/** See T3UIKit.composeFabSize. */
+export function composeFabSize(): number | undefined {
+  native ??= new T3UIKit();
+  return native.composeFabSize();
+}
+
+/** See T3UIKit.setComposeFabTucked. */
+export function setComposeFabTucked(tucked: boolean): void {
+  native ??= new T3UIKit();
+  native.setComposeFabTucked(tucked);
+}
+
 /** See T3UIKit.setAndroidNavigationStyle: syncs the native chrome palette. */
 export function setAndroidNavigationStyle(style: string): void {
   native ??= new T3UIKit();
