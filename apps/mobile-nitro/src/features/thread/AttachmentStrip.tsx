@@ -134,10 +134,10 @@ function RemoveButton(props: { readonly name: string; readonly onPress: () => vo
   );
 }
 
-const VOICE_BLUE = "#087AFF";
 const VOICE_HEIGHT = 48;
 
 export function VoiceMessage(props: { readonly duration: number }) {
+  const theme = useTheme();
   return (
     <View
       layout={{
@@ -149,20 +149,20 @@ export function VoiceMessage(props: { readonly duration: number }) {
         paddingLeft: 8,
         paddingRight: 16,
       }}
-      style={{ background: VOICE_BLUE, cornerRadius: VOICE_HEIGHT / 2 }}
+      style={{ background: theme.voice, cornerRadius: VOICE_HEIGHT / 2 }}
     >
       <View
         layout={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}
-        style={{ background: ON_OVERLAY, cornerRadius: 16 }}
+        style={{ background: theme.voiceForeground, cornerRadius: 16 }}
       >
-        <Icon name="play.fill" size={16} color={VOICE_BLUE} />
+        <Icon name="play.fill" size={16} color={theme.voice} />
       </View>
       <View layout={{ flexDirection: "row" }}>
-        <Icon name="waveform" size={22} color={ON_OVERLAY} />
-        <Icon name="waveform" size={22} color={ON_OVERLAY} />
-        <Icon name="waveform" size={22} color={ON_OVERLAY} />
+        <Icon name="waveform" size={22} color={theme.voiceForeground} />
+        <Icon name="waveform" size={22} color={theme.voiceForeground} />
+        <Icon name="waveform" size={22} color={theme.voiceForeground} />
       </View>
-      <Text fontSize={14} fontWeight="medium" color={ON_OVERLAY} iosRenderer="label">
+      <Text fontSize={14} fontWeight="medium" color={theme.voiceForeground} iosRenderer="label">
         {formatVoiceElapsed(props.duration)}
       </Text>
     </View>

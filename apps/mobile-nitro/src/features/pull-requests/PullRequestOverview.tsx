@@ -848,7 +848,7 @@ function MergeControls(props: { readonly pr: PullRequestDetail }) {
           }}
         >
           {loading ? (
-            <ActivityIndicator layout={{ width: 16, height: 16 }} />
+            <ActivityIndicator color={iconColor} layout={{ width: 16, height: 16 }} />
           ) : (
             <Icon name={status?.icon ?? "arrow.triangle.merge"} size={16} color={iconColor} />
           )}
