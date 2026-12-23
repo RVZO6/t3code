@@ -432,7 +432,7 @@ class HomeWidgetProvider : AppWidgetProvider() {
     val foreground: Int,
     val secondary: Int,
     private val danger: Int,
-    private val isDark: Boolean,
+    val isDark: Boolean,
   ) {
     fun tone(name: String): Int = when (name) {
       "secondary" -> secondary
