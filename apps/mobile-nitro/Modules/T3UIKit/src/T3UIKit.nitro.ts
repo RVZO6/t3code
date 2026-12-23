@@ -145,6 +145,18 @@ export declare class T3UIKit extends HybridObject {
    */
   setComposeFabShown(shown: boolean): void;
 
+  /**
+   * The compose FAB's width and height in dp while it floats over a screen's bottom corner, so chrome
+   * can sit beside it. Undefined while it is hidden, and on iOS, where it sits beside the tab bar.
+   */
+  composeFabSize(): number | undefined;
+
+  /**
+   * Shrinks the compose FAB away while something opens over its corner, and brings it back. Unlike
+   * hiding it, this keeps its place in the safe area, so the screen underneath does not move.
+   */
+  setComposeFabTucked(tucked: boolean): void;
+
   /** A native action sheet over the top view controller; resolves the chosen index, or -1. */
   chooseOption(title: string, options: ChoiceOption[]): Promise<number>;
 

@@ -24,9 +24,26 @@ import {
 import { formatBytes } from "@t3tools/shared/formatBytes";
 import * as Atom from "effect/reactivity/Atom";
 import { msg } from "gt-i18n";
-import { createContext, use, useEffect, useState, useSyncExternalStore } from "react";
+import {
+  createContext,
+  use,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { type StackNavigationProp, useNavigation } from "nitro-ui-navigation";
-import { ScrollView, ScrollViewContent, Text, View } from "nitro-ui-renderer";
+import {
+  AnimationCurve,
+  LongPressGestureRecognizer,
+  ScrollView,
+  ScrollViewContent,
+  Text,
+  View,
+  type ViewRef,
+} from "nitro-ui-renderer";
 
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
 import { environmentPresentations } from "../../state/environments.ts";
@@ -39,15 +56,16 @@ import {
   savePreferences,
 } from "../../state/preferences.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
+import { useIsFocused } from "../../lib/screenState.ts";
 import { environmentServerConfigsAtom } from "../../state/threadList.ts";
 import type { DetailRoutes } from "../../routes.ts";
 import { environmentThreadShells } from "../../state/threads.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
-import { useFloatingBottom } from "../../ui/bottomInsets.ts";
+import { useComposeButtonRow, useFloatingBottom } from "../../ui/bottomInsets.ts";
 import { useSafeArea } from "../../ui/safeArea.ts";
 import { useTheme } from "../../ui/theme.ts";
-import { alert, confirm } from "../../ui/uikit.ts";
+import { alert, confirm, setComposeFabTucked } from "../../ui/uikit.ts";
 import { StoreUpdatePill, useOfferedStoreUpdate } from "../appStore/StoreUpdatePill.tsx";
 import { hostPressureAgentUsage } from "./hostPressureAgentUsage.ts";
 
@@ -77,30 +95,44 @@ function useNowMinuteMs(): number {
   return Date.parse(`${minute}:00Z`);
 }
 
-/** The collapsed pill's height and the room above it. */
-const HOST_PRESSURE_COLLAPSED_HEIGHT = 42 + 2 + 8;
+const GUTTER = 16;
+const PILL_HEIGHT = 44;
+const OPEN_SECONDS = 0.3;
+const CLOSE_SECONDS = 0.2;
+const DISMISS_SECONDS = 0.12;
+
+/**
+ * Android lays the screen out once after a commit, putting views at their final frames. An animation
+ * already running would show that for a frame, so it starts on the frame after.
+ */
+function afterLayoutPass(start: () => void): () => void {
+  let frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame(start);
+  });
+  return () => cancelAnimationFrame(frame);
+}
 
 // Leaving the warning for another screen collapses it, as opening a thread does.
 const CollapseWarning = createContext<() => void>(() => {});
 
 /**
- * apps/mobile's HostPressurePill: one warning pill however many machines are strained.
- * Expands in place to explain CPU/memory/disk breakdown, per-agent usage, Force stop, and hide options.
+ * apps/mobile's HostPressurePill: one warning pill however many machines are strained. It shares
+ * the compose button's row where that button floats over the list. Opening grows it into a card with
+ * the CPU/memory/disk breakdown, per-agent usage, Force stop, and hide options.
  */
 export function HostPressurePill(props: {
   readonly onOpenThread: OpenThread;
   readonly onClearanceChange?: (clearance: number) => void;
 }) {
-  const theme = useTheme();
-  const m = useMessages();
-  const insets = useSafeArea("left", "right");
-  const bottomOffset = useFloatingBottom(12);
+  const composeRow = useComposeButtonRow();
+  const floatingBottom = useFloatingBottom(12);
+  const bottom = composeRow?.bottom ?? floatingBottom;
+  const height = composeRow?.height ?? PILL_HEIGHT;
   const configs = useAtomValue(environmentServerConfigsAtom);
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
   const loaded = useAtomValue(preferencesLoadedAtom);
   const dismissals = useAtomValue(preferencesAtom, (prefs) => prefs.hostPressureDismissals);
   const now = useNowMinuteMs();
-  const [expanded, setExpanded] = useState(false);
 
   const strained: Strained[] = [];
   if (loaded) {
@@ -121,17 +153,126 @@ export function HostPressurePill(props: {
       }
     }
   }
-  const visible = loaded && strained.length > 0;
+  const visible = strained.length > 0;
   // With no machine to warn about, the slot offers a store update.
   const storeUpdate = useOfferedStoreUpdate();
-  const clearance =
-    visible || storeUpdate !== null ? bottomOffset + HOST_PRESSURE_COLLAPSED_HEIGHT : 0;
+  const storeClearance = storeUpdate === null ? 0 : floatingBottom + PILL_HEIGHT + 8;
+  const clearance = visible ? bottom + height + 8 : storeClearance;
   const { onClearanceChange } = props;
   useEffect(() => {
     onClearanceChange?.(clearance);
   }, [clearance, onClearanceChange]);
 
   if (!visible) return storeUpdate === null ? null : <StoreUpdatePill update={storeUpdate} />;
+  return (
+    <WarningCard
+      strained={strained}
+      bottom={bottom}
+      height={height}
+      besideWidth={composeRow?.end}
+      onOpenThread={props.onOpenThread}
+    />
+  );
+}
+
+function WarningCard(props: {
+  readonly strained: ReadonlyArray<Strained>;
+  readonly bottom: number;
+  readonly height: number;
+  /** What the compose button takes from the end of the pill's row, if it is there. */
+  readonly besideWidth: number | undefined;
+  readonly onOpenThread: OpenThread;
+}) {
+  const { strained, besideWidth } = props;
+  const theme = useTheme();
+  const m = useMessages();
+  const insets = useSafeArea("left", "right");
+  const focused = useIsFocused();
+  // The card stays laid out open while it shrinks, and collapses once it has.
+  const [phase, setPhase] = useState<"closed" | "open" | "closing">("closed");
+  const cardRef = useRef<ViewRef | null>(null);
+  const chevronRef = useRef<ViewRef | null>(null);
+  const bodyRef = useRef<ViewRef | null>(null);
+  const pillFrame = useRef<ReturnType<ViewRef["getFrame"]> | null>(null);
+  const resize = useRef<ReturnType<ViewRef["animate"]> | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  const open = () => {
+    pillFrame.current = cardRef.current?.getFrame() ?? null;
+    setPhase("open");
+  };
+  const close = () => setPhase((current) => (current === "open" ? "closing" : current));
+
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    if (card === null) return;
+    card.opacity = 0;
+    card.setScale(0.9, 0.9, 1);
+    card
+      .animate(CLOSE_SECONDS, AnimationCurve.EaseOut, () => {
+        card.opacity = 1;
+        card.setScale(1, 1, 1);
+      })
+      .startAnimation();
+    return () => clearTimeout(timer.current);
+  }, []);
+
+  // Layout has already run, so the card holds its new frame: put the pill's back and grow from it.
+  useLayoutEffect(() => {
+    const card = cardRef.current;
+    const chevron = chevronRef.current;
+    const body = bodyRef.current;
+    const pill = pillFrame.current;
+    if (card === null || chevron === null) return;
+    // Its last frame can land after the phase it belongs to, over what this one sets.
+    resize.current?.stopAnimation(true);
+    resize.current = null;
+    if (phase === "closed" || body === null || pill === null) {
+      chevron.setTranslation(0, 0, 0);
+      chevron.setRotation(0);
+      return;
+    }
+    const full = card.getFrame();
+    const showPill = () => {
+      card.setFrame(pill);
+      chevron.setTranslation(pill.width - full.width, 0, 0);
+      chevron.setRotation(0);
+      body.opacity = 0;
+    };
+    const showFull = () => {
+      card.setFrame(full);
+      chevron.setTranslation(0, 0, 0);
+      chevron.setRotation(180);
+      body.opacity = 1;
+    };
+    if (phase === "open") {
+      showPill();
+      return afterLayoutPass(() => {
+        resize.current = card.animate(OPEN_SECONDS, AnimationCurve.EaseOut, showFull);
+        resize.current.startAnimation();
+      });
+    }
+    return afterLayoutPass(() => {
+      resize.current = card.animate(CLOSE_SECONDS, AnimationCurve.EaseOut, showPill);
+      resize.current.startAnimation();
+      timer.current = setTimeout(() => setPhase("closed"), CLOSE_SECONDS * 1000);
+    });
+  }, [phase]);
+
+  const coversCompose = phase !== "closed" && focused && besideWidth !== undefined;
+  useLayoutEffect(() => {
+    if (!coversCompose) return;
+    setComposeFabTucked(true);
+    return () => setComposeFabTucked(false);
+  }, [coversCompose]);
+
+  // Touching anything else closes the card. A tap recognizer would ripple over the whole list.
+  const outsideTouch = useMemo(() => {
+    const touch = new LongPressGestureRecognizer();
+    touch.minimumPressDuration = 0.01;
+    touch.onLongPress = () => setPhase((current) => (current === "open" ? "closing" : current));
+    return [touch];
+  }, []);
 
   const only = strained.length === 1 ? strained[0]! : null;
   const title = m(
@@ -140,45 +281,73 @@ export function HostPressurePill(props: {
   const canHideUntilClear = canHideHostPressureUntilClear(strained);
 
   const hide = (choice: HostPressureHide) => {
-    setExpanded(false);
-    void savePreferences({
-      hostPressureDismissals: hideHostPressure(
-        readPreferences().hostPressureDismissals,
-        strained,
-        choice,
-        Date.now(),
-      ),
-    });
+    const card = cardRef.current;
+    card
+      ?.animate(DISMISS_SECONDS, AnimationCurve.EaseIn, () => {
+        card.opacity = 0;
+        card.setScale(0.95, 0.95, 1);
+      })
+      .startAnimation();
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      setPhase("closed");
+      void savePreferences({
+        hostPressureDismissals: hideHostPressure(
+          readPreferences().hostPressureDismissals,
+          strained,
+          choice,
+          Date.now(),
+        ),
+      }).finally(() => {
+        // Still mounted when a machine has since come under another kind of pressure.
+        const remaining = cardRef.current;
+        if (remaining === null) return;
+        remaining.opacity = 1;
+        remaining.setScale(1, 1, 1);
+      });
+    }, DISMISS_SECONDS * 1000);
   };
 
+  const openThread: OpenThread = (target) => {
+    close();
+    props.onOpenThread(target);
+  };
+  const expanded = phase !== "closed";
+  const radius = besideWidth === undefined ? 22 : 16;
+
   return (
-    <View
-      layout={{
-        position: "absolute",
-        left: insets.left + 16,
-        right: insets.right + 16,
-        bottom: bottomOffset,
-      }}
-    >
+    <>
+      {phase === "open" ? (
+        <View
+          layout={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }}
+          gestureRecognizers={outsideTouch}
+        />
+      ) : null}
       <View
-        layout={{ borderWidth: 1, overflow: "hidden" }}
+        ref={cardRef}
+        layout={{
+          position: "absolute",
+          left: insets.left + GUTTER,
+          right: insets.right + (expanded || besideWidth === undefined ? GUTTER : besideWidth + 12),
+          bottom: props.bottom,
+          borderWidth: 1,
+          overflow: "hidden",
+        }}
         style={{
           background: theme.warningBackground,
           borderColor: theme.warningBorder,
-          cornerRadius: expanded ? 18 : 22,
+          cornerRadius: radius,
         }}
       >
         <Pressable
-          onPress={() => setExpanded((current) => !current)}
+          onPress={phase === "closed" ? open : close}
           layout={{
-            minHeight: 42,
+            height: props.height - 2,
             flexDirection: "row",
             alignItems: "center",
             gap: 8,
             paddingLeft: 14,
             paddingRight: 12,
-            paddingTop: 8,
-            paddingBottom: 8,
           }}
         >
           <Icon name="exclamationmark.triangle" size={14} color={theme.warningForeground} />
@@ -192,80 +361,75 @@ export function HostPressurePill(props: {
           >
             {title}
           </Text>
-          <Icon
-            name={expanded ? "chevron.up" : "chevron.down"}
-            size={11}
-            color={theme.warningForeground}
-          />
+          <View ref={chevronRef}>
+            <Icon name="chevron.up" size={11} color={theme.warningForeground} />
+          </View>
         </Pressable>
         {expanded ? (
-          <View style={{ background: theme.cardAlt }}>
+          <View
+            ref={bodyRef}
+            layout={{ overflow: "hidden" }}
+            style={{
+              background: theme.cardAlt,
+              // Inside the card's border, which square corners would cover.
+              cornerRadius: radius - 1,
+              maskedCorners: ["bottomLeft", "bottomRight"],
+            }}
+          >
             <View layout={{ height: 1 }} style={{ background: theme.borderSubtle }} />
-            <View
-              layout={{
-                gap: 12,
-                paddingLeft: 14,
-                paddingRight: 14,
-                paddingBottom: 14,
-                paddingTop: 4,
-              }}
-            >
+            <View layout={{ paddingLeft: 14, paddingRight: 14, paddingTop: 4 }}>
               {/* Nitro defaults to flex: 1, which collapses inside this auto-height warning. */}
               <ScrollView
                 contentInsetAdjustmentBehavior="never"
                 isNestedScrollingEnabled
                 layout={{ flex: 0, maxHeight: 280 }}
               >
-                <ScrollViewContent layout={{ gap: 12, paddingTop: 8 }}>
-                  <CollapseWarning value={() => setExpanded(false)}>
+                <ScrollViewContent layout={{ gap: 4, paddingTop: 8 }}>
+                  <CollapseWarning value={close}>
                     {only === null ? (
-                      <MachinesDetails
-                        strained={strained}
-                        onOpenThread={(target) => {
-                          setExpanded(false);
-                          props.onOpenThread(target);
-                        }}
-                      />
+                      <MachinesDetails strained={strained} onOpenThread={openThread} />
                     ) : (
                       <SingleMachineDetails
                         entry={only}
                         machineName={only.label}
-                        onOpenThread={(target) => {
-                          setExpanded(false);
-                          props.onOpenThread(target);
-                        }}
+                        onOpenThread={openThread}
                       />
                     )}
                   </CollapseWarning>
                 </ScrollViewContent>
               </ScrollView>
-              <View layout={{ gap: 6 }}>
-                <Text fontSize={12} color={theme.muted}>
-                  {m(msg("Dismiss notice"))}
-                </Text>
-                <View layout={{ flexDirection: "row", flexWrap: "wrap", gap: 18 }}>
-                  {canHideUntilClear ? (
-                    <HideOption
-                      label={m(msg("Until it clears"))}
-                      onPress={() => hide("untilClear")}
-                    />
-                  ) : null}
-                  <HideOption label={m(msg("1 hour"))} onPress={() => hide("hour")} />
-                  <HideOption label={m(msg("Tomorrow"))} onPress={() => hide("tomorrow")} />
-                </View>
-              </View>
+            </View>
+            <View layout={{ height: 1 }} style={{ background: theme.borderSubtle }} />
+            <View
+              layout={{
+                flexDirection: "row",
+                flexWrap: "wrap",
+                alignItems: "center",
+                columnGap: 18,
+                paddingLeft: 14,
+                paddingRight: 14,
+              }}
+            >
+              <Text fontSize={13} color={theme.muted}>
+                {m(msg("Hide"))}
+              </Text>
+              {canHideUntilClear ? (
+                <HideOption label={m(msg("Until it clears"))} onPress={() => hide("untilClear")} />
+              ) : null}
+              <HideOption label={m(msg("1 hour"))} onPress={() => hide("hour")} />
+              <HideOption label={m(msg("Tomorrow"))} onPress={() => hide("tomorrow")} />
             </View>
           </View>
         ) : null}
       </View>
-    </View>
+    </>
   );
 }
 
 function HideOption(props: { readonly label: string; readonly onPress: () => void }) {
   const theme = useTheme();
   return (
-    <Pressable onPress={props.onPress} layout={{ paddingTop: 4, paddingBottom: 4 }}>
+    <Pressable onPress={props.onPress} layout={{ minHeight: 44, justifyContent: "center" }}>
       <Text fontSize={13} fontWeight="medium" color={theme.primaryText}>
         {props.label}
       </Text>
@@ -351,7 +515,7 @@ function MachinesDetails(props: {
 function AgentRows(props: { readonly entry: Strained; readonly onOpenThread: OpenThread }) {
   const rankedBy = hostPressureRanking(props.entry.pressure);
   return (
-    <>
+    <View>
       {props.entry.pressure.heaviestAgents.map((agent, index) => (
         <HostPressureAgentRow
           key={agent.threadId ?? `${agent.agent}:${index}`}
@@ -363,7 +527,7 @@ function AgentRows(props: { readonly entry: Strained; readonly onOpenThread: Ope
           onOpenThread={props.onOpenThread}
         />
       ))}
-    </>
+    </View>
   );
 }
 

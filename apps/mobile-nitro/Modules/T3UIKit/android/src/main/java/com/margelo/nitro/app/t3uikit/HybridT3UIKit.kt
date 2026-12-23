@@ -32,6 +32,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.animation.PathInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.webkit.MimeTypeMap
@@ -448,6 +449,27 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
 
   override fun setComposeFabShown(shown: Boolean) {
     AndroidNavigationChrome.setComposeFabShown(shown)
+  }
+
+  // The navigation chrome tags the FAB while it is on its way out.
+  private fun shownComposeFab(): View? =
+    AndroidNavigationChrome.composeFab?.get()?.takeIf { it.visibility == View.VISIBLE && it.tag == null }
+
+  override fun composeFabSize(): Double? =
+    shownComposeFab()?.let { it.layoutParams.height / it.resources.displayMetrics.density.toDouble() }
+
+  override fun setComposeFabTucked(tucked: Boolean) {
+    AndroidNavigationChrome.composeFab?.get()?.isClickable = !tucked
+    // A FAB that is hiding or gone grows back by itself when the chrome next shows it.
+    val fab = shownComposeFab() ?: return
+    val scale = if (tucked) 0.4f else 1f
+    fab.animate()
+      .alpha(if (tucked) 0f else 1f)
+      .scaleX(scale)
+      .scaleY(scale)
+      .setDuration(if (tucked) 150L else 250L)
+      .setInterpolator(PathInterpolator(0.05f, 0.7f, 0.1f, 1f))
+      .start()
   }
 
   override fun chooseOption(title: String, options: Array<ChoiceOption>): Promise<Double> =
