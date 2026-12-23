@@ -73,7 +73,13 @@ vi.mock("./environments.ts", () => ({
 vi.mock("./server.ts", () => ({
   environmentSession: {
     sessionStateAtom: () => Atom.make({ scopes: [AuthOrchestrationOperateScope] }),
-    preparedConnectionValueAtom: () => Atom.make(Option.some({ httpBaseUrl: "http://host" })),
+    preparedConnectionValueAtom: (id: string) =>
+      Atom.make(
+        Option.some({
+          target: { _tag: id === "relay" ? "RelayConnectionTarget" : "BearerConnectionTarget" },
+          httpBaseUrl: id === "tailnet" ? "http://100.64.0.1:3773" : "http://host",
+        }),
+      ),
   },
   readEnvironmentScope: () => true,
   serverEnvironment: { configValueAtom: (id: string) => configAtoms.get(id) },
@@ -186,6 +192,34 @@ it("sends a folded paste as pasted text, and a picked file without a source", as
   expect(readDraftAttachments("queued-edit").map(({ name }) => name)).toEqual([
     "pasted-text-2.txt",
   ]);
+});
+
+it("sends a video past 50 MB on a direct route only", async () => {
+  runAttachmentUploadCycle.mockReturnValue(
+    Effect.succeed({ status: "uploaded", attachmentId: "uploaded" }),
+  );
+  const send = (name: string) =>
+    uploadAttachmentsForSend(
+      environment(name, "reconnecting", {
+        environment: { capabilities: { fileAttachments: { maxUploadBytes: 2 * 1024 ** 3 } } },
+      }).environmentId,
+      [
+        {
+          id: `video-${name}`,
+          kind: "video",
+          path: "composer-attachments/video.mp4",
+          name: "video.mp4",
+          mimeType: "video/mp4",
+          sizeBytes: 60 * 1024 ** 2,
+          width: 0,
+          height: 0,
+          thumbnailPath: "",
+        },
+      ],
+    );
+
+  expect((await send("tailnet"))._tag).toBe("Ready");
+  expect((await send("relay"))._tag).toBe("Failed");
 });
 
 it("keeps a new chat queued when its upload hits a temporary server error", async () => {
