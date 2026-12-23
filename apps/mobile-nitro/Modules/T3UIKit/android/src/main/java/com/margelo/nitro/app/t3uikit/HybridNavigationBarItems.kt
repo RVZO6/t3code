@@ -324,6 +324,8 @@ private constructor(
       typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
       letterSpacing = -0.024f
       maxLines = 1
+      // Roboto's extra top padding would drop the baseline 1dp below the centered T3 mark's.
+      includeFontPadding = false
     }
     row.addView(
       codeLabel,
