@@ -17,9 +17,12 @@ import {
 import { preferencesAtom, preferencesLoadedAtom } from "../state/preferences.ts";
 import { appAtomRegistry } from "../state/registry.ts";
 import { serverEnvironment } from "../state/server.ts";
-import { themeFor } from "../ui/theme.ts";
+import { themeFor, useThemes } from "../ui/theme.ts";
 import { republishAppShortcuts } from "../features/shortcuts/appShortcutsRuntime.ts";
-import { republishAgentActivityWidget } from "./agentActivityWidget.ts";
+import {
+  republishAgentActivityWidget,
+  setAgentActivityWidgetTheme,
+} from "./agentActivityWidget.ts";
 import {
   buildSubscriptionUsageSnapshot,
   subscriptionUsageDeadlines,
@@ -120,9 +123,12 @@ function installSubscriptionUsageRefresh(): () => void {
   };
 }
 
-function widgetTheme(preferences: typeof preferencesAtom extends Atom.Atom<infer A> ? A : never) {
-  const light = themeFor(preferences.lightThemeId, "light").variables;
-  const dark = themeFor(preferences.darkThemeId, "dark").variables;
+function widgetTheme(
+  preferences: typeof preferencesAtom extends Atom.Atom<infer A> ? A : never,
+  themes: ReturnType<typeof useThemes>,
+) {
+  const light = themeFor(preferences.lightThemeId, "light", themes).variables;
+  const dark = themeFor(preferences.darkThemeId, "dark", themes).variables;
   return createWidgetTheme(preferences.theme, { light, dark });
 }
 
@@ -134,6 +140,7 @@ export function WidgetSyncCoordinator() {
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
   const preferencesLoaded = useAtomValue(preferencesLoadedAtom);
   const preferences = useAtomValue(preferencesAtom);
+  const themes = useThemes();
   const resolve = useMessages();
   const locale = useLocale();
   const snapshot = useAtomValue(snapshotAtom(locale, resolve));
@@ -151,7 +158,7 @@ export function WidgetSyncCoordinator() {
     const timer = setTimeout(() => {
       hasPublishedOnceRef.current = true;
       try {
-        const theme = widgetTheme(preferences);
+        const theme = widgetTheme(preferences, themes);
         const deadlines = subscriptionUsageDeadlines(snapshot, Date.now());
         t3Platform().setWidgetSnapshot(
           "SubscriptionUsage",
@@ -163,20 +170,20 @@ export function WidgetSyncCoordinator() {
       }
     }, delay);
     return () => clearTimeout(timer);
-  }, [catalog.isReady, preferencesLoaded, snapshot, preferences]);
+  }, [catalog.isReady, preferencesLoaded, snapshot, preferences, themes]);
 
   // Always published, even with no widget placed: the widget picker reads this list.
   useEffect(() => {
     if (!catalog.isReady || !preferencesLoaded) return;
     const timer = setTimeout(() => {
       try {
-        publishHomeWidgets(homeWidgetSources, widgetTheme(preferences), resolve);
+        publishHomeWidgets(homeWidgetSources, widgetTheme(preferences, themes), resolve);
       } catch {
         // Non-fatal if widget host is unavailable.
       }
     }, INITIAL_WIDGET_PUBLISH_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [catalog.isReady, preferencesLoaded, homeWidgetSources, preferences, resolve]);
+  }, [catalog.isReady, preferencesLoaded, homeWidgetSources, preferences, resolve, themes]);
 
   // Taps on interactive widgets wait on the phone until the app is back in front.
   useEffect(
@@ -188,9 +195,10 @@ export function WidgetSyncCoordinator() {
   );
 
   useEffect(() => {
+    if (preferencesLoaded) setAgentActivityWidgetTheme(() => widgetTheme(preferences, themes));
     republishAgentActivityWidget(resolve);
     republishAppShortcuts();
-  }, [resolve]);
+  }, [preferencesLoaded, preferences, resolve, themes]);
 
   return null;
 }

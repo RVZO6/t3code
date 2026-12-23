@@ -329,6 +329,7 @@ function HtmlArtifact({
   number: number;
   updatedAt: string;
 }) {
+  const theme = useTheme();
   const m = useMessages();
   const [approved, setApproved] = useState<string | null>(null);
   const result = useAtomValue(
@@ -346,7 +347,9 @@ function HtmlArtifact({
   return (
     <View layout={{ padding: 16, gap: 12 }}>
       {html === undefined || source === null ? (
-        <Text>{result.waiting ? m(msg("Loading…")) : m(msg("Could not load artifacts"))}</Text>
+        <Text color={theme.muted}>
+          {result.waiting ? m(msg("Loading…")) : m(msg("Could not load artifacts"))}
+        </Text>
       ) : (
         <>
           <SegmentedControl

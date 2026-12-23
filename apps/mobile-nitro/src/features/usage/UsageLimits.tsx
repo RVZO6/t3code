@@ -606,9 +606,27 @@ const LimitNoticesCard = memo(function LimitNoticesCard(props: {
   );
 });
 
+const LimitsEmptyMessage = memo(function LimitsEmptyMessage(props: { readonly text: string }) {
+  const theme = useTheme();
+  return (
+    <View layout={CARD_SLOT_LAYOUT}>
+      <Text
+        fontSize={16}
+        color={theme.secondary}
+        textAlign="center"
+        numberOfLines={0}
+        layout={{ paddingTop: 48, paddingBottom: 48 }}
+      >
+        {props.text}
+      </Text>
+    </View>
+  );
+});
+
 /**
  * Subscription limits for the selected environments as individual list blocks so each provider
  * card mounts lazily in UsageScreen's List rather than all providers inside a single cell.
+ * A row is kept while its signature matches, so each node must read the theme itself.
  */
 export function useUsageLimitBlocks(props: {
   readonly enabled: boolean;
@@ -617,7 +635,6 @@ export function useUsageLimitBlocks(props: {
   readonly selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null;
 }): readonly { readonly key: string; readonly node: ReactNode; readonly signature: string }[] {
   const { enabled, now, failedLabels, selectedEnvironmentIds } = props;
-  const theme = useTheme();
   const m = useMessages();
   const presentations = useAtomValue(
     enabled ? environmentPresentations.presentationsWithProvidersAtom : EMPTY_PRESENTATIONS_ATOM,
@@ -649,19 +666,7 @@ export function useUsageLimitBlocks(props: {
       blocks.push({
         key: "limits:empty",
         signature: `empty:${emptyText}`,
-        node: (
-          <View layout={CARD_SLOT_LAYOUT}>
-            <Text
-              fontSize={16}
-              color={theme.secondary}
-              textAlign="center"
-              numberOfLines={0}
-              layout={{ paddingTop: 48, paddingBottom: 48 }}
-            >
-              {emptyText}
-            </Text>
-          </View>
-        ),
+        node: <LimitsEmptyMessage text={emptyText} />,
       });
       return blocks;
     }
@@ -694,16 +699,7 @@ export function useUsageLimitBlocks(props: {
       });
     }
     return blocks;
-  }, [
-    enabled,
-    presentations,
-    selectedEnvironmentIds,
-    now,
-    m,
-    failedLabels,
-    theme.secondary,
-    environmentIds,
-  ]);
+  }, [enabled, presentations, selectedEnvironmentIds, now, m, failedLabels, environmentIds]);
 }
 
 export function ManageUsage(props: { readonly url: string }) {

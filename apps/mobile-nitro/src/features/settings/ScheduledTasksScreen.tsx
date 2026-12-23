@@ -1118,6 +1118,7 @@ function ScheduledTaskEditor(props: {
           layout={{ paddingLeft: 14, paddingRight: 14, paddingTop: 12, paddingBottom: 12 }}
         >
           <SegmentedControl
+            variant="card"
             compact
             options={scheduleOptions}
             selected={draft.schedule.mode}
