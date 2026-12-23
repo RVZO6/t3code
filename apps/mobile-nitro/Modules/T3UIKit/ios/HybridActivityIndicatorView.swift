@@ -9,6 +9,10 @@ final class HybridActivityIndicatorView: HybridActivityIndicatorViewSpec {
   let layoutNode = LayoutNode()
   var parentReference: (any HybridViewSpec)?
   var gestureRecognizers: [any HybridGestureRecognizerSpec] = []
+
+  var color = "" {
+    didSet { view.color = cssColor(color) }
+  }
 }
 
 /// A medium UIActivityIndicatorView centered in its frame, like apps/mobile's AppActivityIndicator.
@@ -16,6 +20,10 @@ final class HybridActivityIndicatorView: HybridActivityIndicatorViewSpec {
 /// spinner scales it down, like apps/mobile's `scale: 0.65` for 12pt chips.
 final class ActivityIndicatorHostView: UIView {
   private let spinner = UIActivityIndicatorView(style: .medium)
+
+  var color: UIColor? {
+    didSet { spinner.color = color ?? .secondaryLabel }
+  }
 
   override init(frame: CGRect) {
     super.init(frame: frame)

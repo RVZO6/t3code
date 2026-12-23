@@ -378,7 +378,9 @@ private constructor(
     internal fun parseColor(value: String): Int? =
       try {
         val text = value.trim()
-        if (text.length == 9 && text.startsWith("#")) {
+        if (text.isEmpty()) {
+          null
+        } else if (text.length == 9 && text.startsWith("#")) {
           Color.parseColor("#" + text.substring(7) + text.substring(1, 7))
         } else {
           Color.parseColor(text)

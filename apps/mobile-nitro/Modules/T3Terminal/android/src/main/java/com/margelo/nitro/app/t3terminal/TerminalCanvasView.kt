@@ -60,7 +60,6 @@ internal class TerminalCanvasView(context: Context) : View(context) {
     private const val MENU_COPY = 1
     private const val MENU_SELECT_ALL = 2
     private const val MENU_PASTE = 3
-    private const val HANDLE_COLOR = 0xFF7AA2F7.toInt()
   }
 
   private val density = resources.displayMetrics.density
@@ -227,7 +226,7 @@ internal class TerminalCanvasView(context: Context) : View(context) {
       drawCursor(canvas, currentFrame)
     }
     canvas.restore()
-    drawSelectionHandles(canvas)
+    drawSelectionHandles(canvas, currentFrame.cursorColor)
   }
 
   override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -540,10 +539,10 @@ internal class TerminalCanvasView(context: Context) : View(context) {
     )
   }
 
-  private fun drawSelectionHandles(canvas: Canvas) {
+  private fun drawSelectionHandles(canvas: Canvas, color: Int) {
     if (!selectionActive || !selectionEndpointsValid) return
     val radius = handleRadius()
-    handlePaint.color = HANDLE_COLOR
+    handlePaint.color = color
     val stemWidth = max(radius / 4f, 2f)
 
     fun drawHandle(cx: Float, row: Int) {

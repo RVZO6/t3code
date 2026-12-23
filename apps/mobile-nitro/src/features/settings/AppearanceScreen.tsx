@@ -43,7 +43,7 @@ import {
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
-import { type Theme, themeFor, useTheme } from "../../ui/theme.ts";
+import { type Theme, themeFor, useTheme, useThemes } from "../../ui/theme.ts";
 import { ChoiceRow, Note, ToggleRow } from "./controls.tsx";
 
 const MODES: ReadonlyArray<{ readonly id: ThemePreference; readonly label: string | Msg }> = [
@@ -181,6 +181,7 @@ function ModeCard(props: {
   readonly themeIds: { readonly light: ThemeId; readonly dark: ThemeId };
 }) {
   const theme = useTheme();
+  const themes = useThemes();
   const panes: ReadonlyArray<MobileThemeAppearance> =
     props.mode === "auto" ? ["light", "dark"] : [props.mode];
   return (
@@ -204,7 +205,7 @@ function ModeCard(props: {
           {panes.map((appearance) => (
             <PreviewPane
               key={appearance}
-              tokens={themeFor(props.themeIds[appearance], appearance)}
+              tokens={themeFor(props.themeIds[appearance], appearance, themes)}
             />
           ))}
         </View>
