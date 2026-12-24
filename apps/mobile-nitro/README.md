@@ -2,6 +2,7 @@
 
 Ship mobile changes in [both clients](../../docs/internals/18_client-parity.md).
 Nitro uses [client-runtime](../../packages/client-runtime/README.md) with native UIKit and Android hosts.
+Android dictation uses ML Kit speech models while recording.
 
 ## Installing a cached build
 
