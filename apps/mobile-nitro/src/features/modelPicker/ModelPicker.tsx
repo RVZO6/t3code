@@ -1,3 +1,4 @@
+import { Platform } from "nitro-ui-core";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import {
   withRememberedModelOptions,
@@ -631,7 +632,8 @@ function OptionToggleRow(props: {
       <Switch
         inRow
         value={props.value}
-        trackColor={theme.online}
+        // Android takes the theme's switch colors, so Material You reaches this one too.
+        {...(Platform.OS === "android" ? {} : { trackColor: theme.online })}
         accessibilityTitle={props.label}
         onChange={props.onChange}
       />
