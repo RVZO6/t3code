@@ -191,6 +191,19 @@ final class HybridT3Voice: HybridT3VoiceSpec {
       return try await AppleSpeechEngine.transcribe(locale, file: URL(fileURLWithPath: path))
     }
   }
+
+  // Google's on-device speech is Android's; these exist for the shared interface.
+  func prepareGoogleSpeech(locale: String) throws -> any Promise<GoogleSpeechResult> {
+    return .async { GoogleSpeechResult(value: nil, failure: nil) }
+  }
+
+  func transcribeWithGoogleSpeech(path: String, locale: String, live: Bool) throws
+    -> any Promise<GoogleSpeechResult>
+  {
+    return .async { throw RuntimeError("Google speech needs Android") }
+  }
+
+  func cancelGoogleSpeech() throws {}
 }
 
 private func checkOSStatus(_ status: OSStatus) throws {
