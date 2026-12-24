@@ -15,7 +15,16 @@ export interface VoiceAudioInput {
   readonly type: string;
 }
 
-/** Dictation for the composer: a recorder, PCM decoder, audio route picker, and Apple on-device speech (iOS 26+). */
+/** The prepared language or the transcript, or the code of a failure `voiceSession.ts` words. */
+export interface GoogleSpeechResult {
+  readonly value?: string;
+  readonly failure?: string;
+}
+
+/**
+ * Dictation for the composer: a recorder, PCM decoder, audio route picker, and on-device speech
+ * from Apple (iOS 26+) or Google's ML Kit (Android 12+).
+ */
 @iOS({ language: "swift", implementation: { className: "HybridT3Voice" } })
 @Android({ language: "kotlin", implementation: { className: "HybridT3Voice" } })
 export declare class T3Voice extends HybridObject {
@@ -53,8 +62,8 @@ export declare class T3Voice extends HybridObject {
   /** Whether this device has Apple's on-device transcriber. Languages are known only after prepare. */
   isAppleSpeechAvailable(): boolean;
   /**
-   * Whether on-device transcription can run: `isAppleSpeechAvailable` on iOS; on Android the
-   * recognizer must also have a language installed or offered, which an emulator image lacks.
+   * Whether on-device transcription can run: `isAppleSpeechAvailable` on iOS; on Android, whether
+   * ML Kit has or offers a model for one of the user's languages, which an emulator image lacks.
    */
   hasOnDeviceSpeech(): Promise<boolean>;
   /** The user's preferred languages, most preferred first. */
@@ -62,4 +71,18 @@ export declare class T3Voice extends HybridObject {
   /** Installs the model for `locale` if needed; resolves the matched locale, or undefined when unsupported. */
   prepareAppleSpeech(locale: string): Promise<string | undefined>;
   transcribeWithAppleSpeech(path: string, locale: string): Promise<string>;
+
+  /** Installs ML Kit's model for `locale` if needed. Neither value nor failure means unsupported. */
+  prepareGoogleSpeech(locale: string): Promise<GoogleSpeechResult>;
+  /**
+   * Transcribes in the prepared `locale`: the recording started next when `live`, else the finished
+   * file at `path`, which takes as long as the recording because ML Kit reads in real time.
+   */
+  transcribeWithGoogleSpeech(
+    path: string,
+    locale: string,
+    live: boolean,
+  ): Promise<GoogleSpeechResult>;
+  /** Stops the running Google speech call, whose promise then rejects. */
+  cancelGoogleSpeech(): void;
 }
