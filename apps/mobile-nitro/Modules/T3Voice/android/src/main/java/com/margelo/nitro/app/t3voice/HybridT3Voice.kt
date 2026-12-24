@@ -3,7 +3,6 @@ package com.margelo.nitro.app.t3voice
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
@@ -11,17 +10,10 @@ import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
-import android.os.Bundle
 import android.os.Handler
 import android.os.LocaleList
 import android.os.Looper
-import android.os.ParcelFileDescriptor
-import android.speech.ModelDownloadListener
-import android.speech.RecognitionListener
-import android.speech.RecognitionSupport
-import android.speech.RecognitionSupportCallback
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
+import android.util.Log
 import android.view.WindowManager
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,27 +23,31 @@ import com.margelo.nitro.core.ArrayBuffer
 import com.margelo.nitro.core.Promise
 import com.margelo.nitro.renderer.AndroidHost
 import java.io.File
-import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.util.Locale
 import java.util.UUID
-import java.util.concurrent.Executors
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlin.math.log10
 import kotlin.math.sqrt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withTimeoutOrNull
 
 class HybridT3Voice : HybridT3VoiceSpec() {
   private val mainHandler = Handler(Looper.getMainLooper())
-  private val speechExecutor = Executors.newSingleThreadExecutor { runnable ->
-    Thread(runnable, "t3-voice-speech").apply { isDaemon = true }
-  }
+  private val speechScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  private val speechModes = ConcurrentHashMap<String, Int>()
   private val recording = AtomicBoolean(false)
   private val bytesWritten = AtomicLong(0L)
   @Volatile private var latestMeteringDb: Double = -160.0
@@ -61,6 +57,9 @@ class HybridT3Voice : HybridT3VoiceSpec() {
   @Volatile private var audioRecord: AudioRecord? = null
   @Volatile private var captureThread: Thread? = null
   @Volatile private var askedPermission = false
+  @Volatile private var speechJob: Job? = null
+  /** Where the next recording also sends its audio, for a transcript as the user speaks. */
+  @Volatile private var liveAudio: Channel<ByteArray>? = null
 
   private fun currentActivity() = runCatching { AndroidHost.activity }.getOrNull()
 
@@ -200,25 +199,38 @@ class HybridT3Voice : HybridT3VoiceSpec() {
     bytesWritten.set(0L)
     latestMeteringDb = -160.0
     recorder.startRecording()
+    val live = liveAudio
+    liveAudio = null
 
     val thread = Thread({
-      val buffer = ByteArray(bufferSize)
+      val buffer = ByteArray(PCM_CHUNK_BYTES)
+      var failure: Throwable? = null
       try {
         FileOutputStream(file).use { output ->
           while (recording.get()) {
             val read = recorder.read(buffer, 0, buffer.size)
             if (read <= 0) {
-              if (read < 0) break
+              if (read < 0) {
+                if (recording.get()) {
+                  failure = SpeechFailure("incomplete-audio", "The microphone stopped (code $read)")
+                }
+                break
+              }
               continue
             }
             output.write(buffer, 0, read)
             bytesWritten.addAndGet(read.toLong())
             latestMeteringDb = computeDecibels(buffer, read)
+            if (live?.trySend(buffer.copyOf(read))?.isFailure == true) {
+              live.close(SpeechFailure("audio-overflow", "Speech recognition fell behind capture"))
+            }
           }
         }
-      } catch (_: Throwable) {
+      } catch (error: Throwable) {
+        failure = error
         recording.set(false)
       } finally {
+        live?.close(failure)
         runCatching { recorder.stop() }
         runCatching { recorder.release() }
         if (audioRecord === recorder) audioRecord = null
@@ -267,300 +279,76 @@ class HybridT3Voice : HybridT3VoiceSpec() {
     ArrayBuffer.copy(ByteBuffer.wrap(bytes))
   }
 
-  override fun isAppleSpeechAvailable(): Boolean {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
-    return runCatching {
-      SpeechRecognizer.isOnDeviceRecognitionAvailable(AndroidHost.context)
-    }.getOrDefault(false)
+  // Android's on-device speech is Google's; the Apple methods exist for iOS.
+  override fun isAppleSpeechAvailable(): Boolean = false
+
+  override fun prepareAppleSpeech(locale: String): Promise<String?> = Promise.resolved(null)
+
+  override fun transcribeWithAppleSpeech(path: String, locale: String): Promise<String> =
+    Promise.rejected(UnsupportedOperationException("Apple speech needs iOS"))
+
+  override fun hasOnDeviceSpeech(): Promise<Boolean> = Promise.async(speechScope) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return@async false
+    preferredLocales().any { GoogleSpeechClient.isSupported(speechLocale(Locale.forLanguageTag(it))) }
   }
-
-  override fun hasOnDeviceSpeech(): Promise<Boolean> = Promise.async {
-    if (!isAppleSpeechAvailable() || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-      return@async false
-    }
-    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-      putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-      putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-    }
-    // A speech service that fails to bind answers neither callback, so the probe has a deadline.
-    withTimeoutOrNull(HAS_SPEECH_TIMEOUT_MS) { probeOnDeviceSpeech(intent) } ?: false
-  }
-
-  private suspend fun probeOnDeviceSpeech(intent: Intent): Boolean =
-    suspendCancellableCoroutine { cont ->
-      mainHandler.post {
-        val recognizer = runCatching {
-          SpeechRecognizer.createOnDeviceSpeechRecognizer(AndroidHost.context)
-        }.getOrNull()
-        if (recognizer == null) {
-          if (cont.isActive) cont.resume(false)
-          return@post
-        }
-        cont.invokeOnCancellation { mainHandler.post { runCatching { recognizer.destroy() } } }
-
-        fun finish(result: Boolean) {
-          mainHandler.post { runCatching { recognizer.destroy() } }
-          if (cont.isActive) cont.resume(result)
-        }
-
-        recognizer.checkRecognitionSupport(
-          intent,
-          speechExecutor,
-          object : RecognitionSupportCallback {
-            override fun onSupportResult(support: RecognitionSupport) =
-              finish(
-                support.installedOnDeviceLanguages.isNotEmpty() ||
-                  support.supportedOnDeviceLanguages.isNotEmpty(),
-              )
-
-            override fun onError(error: Int) = finish(false)
-          },
-        )
-      }
-    }
 
   override fun preferredLocales(): Array<String> {
     val locales = LocaleList.getDefault()
     return Array(locales.size()) { index -> locales[index].toLanguageTag() }
   }
 
-  override fun prepareAppleSpeech(locale: String): Promise<String?> = Promise.async {
-    if (!isAppleSpeechAvailable() || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-      return@async null
-    }
-    val requested = locale.trim().ifEmpty { Locale.getDefault().toLanguageTag() }
-    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-      putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-      putExtra(RecognizerIntent.EXTRA_LANGUAGE, requested)
-      putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+  override fun prepareGoogleSpeech(locale: String): Promise<GoogleSpeechResult> =
+    runSpeech("preparation-failed") {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return@runSpeech null
+      val language = speechLocale(Locale.forLanguageTag(locale))
+      val mode = GoogleSpeechClient.prepare(language) ?: return@runSpeech null
+      language.toLanguageTag().also { speechModes[it] = mode }
     }
 
-    suspendCancellableCoroutine { cont ->
-      mainHandler.post {
-        val recognizer = runCatching {
-          SpeechRecognizer.createOnDeviceSpeechRecognizer(AndroidHost.context)
-        }.getOrNull()
-        if (recognizer == null) {
-          if (cont.isActive) cont.resume(null)
-          return@post
-        }
-
-        fun finish(result: String?) {
-          mainHandler.post { runCatching { recognizer.destroy() } }
-          if (cont.isActive) cont.resume(result)
-        }
-
-        recognizer.checkRecognitionSupport(
-          intent,
-          speechExecutor,
-          object : RecognitionSupportCallback {
-            override fun onSupportResult(support: RecognitionSupport) {
-              val installed = support.installedOnDeviceLanguages
-              val matchedInstalled = matchLocale(requested, installed)
-              if (matchedInstalled != null) {
-                finish(matchedInstalled)
-                return
-              }
-              val supported = support.supportedOnDeviceLanguages
-              val matchedSupported = matchLocale(requested, supported)
-              if (matchedSupported == null) {
-                finish(installed.firstOrNull())
-                return
-              }
-              val downloadIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, matchedSupported)
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-              }
-              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                recognizer.triggerModelDownload(
-                  downloadIntent,
-                  speechExecutor,
-                  object : ModelDownloadListener {
-                    override fun onProgress(completedPercent: Int) = Unit
-                    override fun onSuccess() = finish(matchedSupported)
-                    override fun onScheduled() = finish(null)
-                    override fun onError(error: Int) = finish(null)
-                  },
-                )
-              } else {
-                recognizer.triggerModelDownload(downloadIntent)
-                finish(matchedSupported)
-              }
-            }
-
-            override fun onError(error: Int) {
-              finish(null)
-            }
-          },
-        )
-      }
-    }
-  }
-
-  override fun transcribeWithAppleSpeech(path: String, locale: String): Promise<String> = Promise.async {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !isAppleSpeechAvailable()) {
-      throw UnsupportedOperationException("On-device speech recognition requires Android 13 or later")
-    }
-    val file = File(path)
-    if (!file.exists() || file.length() == 0L) {
-      throw IllegalArgumentException("Recording file is empty or missing")
-    }
-
-    val pipe = ParcelFileDescriptor.createPipe()
-    val readEnd = pipe[0]
-    val writeEnd = pipe[1]
-    val requested = locale.trim().ifEmpty { Locale.getDefault().toLanguageTag() }
-
-    val feeder = Thread({
+  override fun transcribeWithGoogleSpeech(
+    path: String,
+    locale: String,
+    live: Boolean,
+  ): Promise<GoogleSpeechResult> {
+    // Set before returning: JavaScript starts the recorder right after this call.
+    val microphone = if (live) Channel<ByteArray>(LIVE_BACKLOG_CHUNKS) else null
+    liveAudio = microphone
+    return runSpeech("transcription-failed") {
       try {
-        FileInputStream(file).use { input ->
-          ParcelFileDescriptor.AutoCloseOutputStream(writeEnd).use { output ->
-            val header = ByteArray(4)
-            val readHeader = input.read(header)
-            if (readHeader == 4 && header[0] == 'R'.code.toByte() && header[1] == 'I'.code.toByte() &&
-              header[2] == 'F'.code.toByte() && header[3] == 'F'.code.toByte()
-            ) {
-              // Skip the remaining 40 bytes of a 44-byte WAV header if present.
-              var remaining = 40L
-              while (remaining > 0) {
-                val skipped = input.skip(remaining)
-                if (skipped <= 0) break
-                remaining -= skipped
-              }
-            } else if (readHeader > 0) {
-              output.write(header, 0, readHeader)
-            }
-            input.copyTo(output, bufferSize = 8192)
-            output.flush()
-          }
+        val mode = speechModes[locale]
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || mode == null) {
+          throw SpeechFailure("preparation-failed", "On-device speech is not prepared")
         }
-      } catch (_: Throwable) {
-        runCatching { writeEnd.close() }
-      }
-    }, "t3-voice-pcm-feeder")
-
-    suspendCancellableCoroutine { cont ->
-      mainHandler.post {
-        val recognizer = runCatching {
-          SpeechRecognizer.createOnDeviceSpeechRecognizer(AndroidHost.context)
-        }.getOrNull()
-        if (recognizer == null) {
-          runCatching { readEnd.close() }
-          runCatching { writeEnd.close() }
-          if (cont.isActive) {
-            cont.resumeWithException(IllegalStateException("On-device SpeechRecognizer unavailable"))
-          }
-          return@post
+        GoogleSpeechClient(Locale.forLanguageTag(locale), mode).use { client ->
+          coroutineScope { client.transcribe(microphone ?: readPcm(File(path))) }
         }
-
-        val settled = AtomicBoolean(false)
-        val segments = StringBuilder()
-
-        fun cleanup() {
-          mainHandler.post { runCatching { recognizer.destroy() } }
-          runCatching { readEnd.close() }
-        }
-
-        fun succeed(text: String) {
-          if (!settled.compareAndSet(false, true)) return
-          cleanup()
-          if (cont.isActive) cont.resume(text.trim())
-        }
-
-        fun fail(err: Throwable) {
-          if (!settled.compareAndSet(false, true)) return
-          cleanup()
-          if (cont.isActive) cont.resumeWithException(err)
-        }
-
-        val timeoutRunnable = Runnable {
-          fail(IllegalStateException("Speech transcription timed out"))
-        }
-        mainHandler.postDelayed(timeoutRunnable, 60_000L)
-
-        recognizer.setRecognitionListener(object : RecognitionListener {
-          override fun onReadyForSpeech(params: Bundle?) = Unit
-          override fun onBeginningOfSpeech() = Unit
-          override fun onRmsChanged(rmsdB: Float) = Unit
-          override fun onBufferReceived(buffer: ByteArray?) = Unit
-          override fun onEndOfSpeech() = Unit
-          override fun onEvent(eventType: Int, params: Bundle?) = Unit
-          override fun onPartialResults(partialResults: Bundle?) = Unit
-
-          override fun onSegmentResults(segmentResults: Bundle) {
-            val best = segmentResults
-              .getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-              ?.firstOrNull()
-              ?.trim()
-            if (!best.isNullOrEmpty()) {
-              if (segments.isNotEmpty()) segments.append(' ')
-              segments.append(best)
-            }
-          }
-
-          override fun onEndOfSegmentedSession() {
-            mainHandler.removeCallbacks(timeoutRunnable)
-            succeed(segments.toString())
-          }
-
-          override fun onResults(results: Bundle?) {
-            mainHandler.removeCallbacks(timeoutRunnable)
-            val best = results
-              ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-              ?.firstOrNull()
-              ?.trim()
-            if (!best.isNullOrEmpty()) {
-              if (segments.isNotEmpty()) segments.append(' ')
-              segments.append(best)
-            }
-            succeed(segments.toString())
-          }
-
-          override fun onError(error: Int) {
-            mainHandler.removeCallbacks(timeoutRunnable)
-            if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-              succeed(segments.toString())
-            } else {
-              fail(IllegalStateException("On-device speech recognition failed (code $error)"))
-            }
-          }
-        })
-
-        cont.invokeOnCancellation {
-          mainHandler.removeCallbacks(timeoutRunnable)
-          cleanup()
-        }
-
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-          putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-          putExtra(RecognizerIntent.EXTRA_LANGUAGE, requested)
-          putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-          putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, readEnd)
-          putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
-          putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
-          putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, SAMPLE_RATE)
-          putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
-        }
-        feeder.start()
-        try {
-          recognizer.startListening(intent)
-        } catch (err: Throwable) {
-          mainHandler.removeCallbacks(timeoutRunnable)
-          fail(err)
-        }
+      } finally {
+        microphone?.cancel()
       }
     }
   }
 
-  private fun matchLocale(requested: String, candidates: List<String>): String? {
-    if (candidates.isEmpty()) return null
-    val normalized = requested.replace('_', '-').lowercase(Locale.ROOT)
-    candidates.firstOrNull { it.replace('_', '-').lowercase(Locale.ROOT) == normalized }?.let { return it }
-    val primary = normalized.substringBefore('-')
-    return candidates.firstOrNull {
-      it.replace('_', '-').lowercase(Locale.ROOT).substringBefore('-') == primary
+  override fun cancelGoogleSpeech() {
+    speechJob?.cancel()
+  }
+
+  /** Settles only once the work has stopped, so a retry never meets a busy recognizer. */
+  private fun runSpeech(
+    fallbackCode: String,
+    work: suspend () -> String?,
+  ): Promise<GoogleSpeechResult> {
+    val job = speechScope.async {
+      try {
+        GoogleSpeechResult(value = work(), failure = null)
+      } catch (error: CancellationException) {
+        throw error
+      } catch (error: Throwable) {
+        Log.w("T3Voice", "On-device speech failed", error)
+        GoogleSpeechResult(value = null, failure = speechFailureCode(error, fallbackCode))
+      }
     }
+    speechJob = job
+    return Promise.async { job.await() }
   }
 
   private fun computeDecibels(pcm: ByteArray, length: Int): Double {
@@ -600,7 +388,7 @@ class HybridT3Voice : HybridT3VoiceSpec() {
 
   companion object : HybridT3VoiceSpec.Companion {
     private const val SAMPLE_RATE = 16_000
-    private const val HAS_SPEECH_TIMEOUT_MS = 3_000L
+    private const val LIVE_BACKLOG_CHUNKS = 100
     private const val BYTES_PER_SECOND = SAMPLE_RATE * 2
     private val permissionSeq = AtomicInteger(0)
 

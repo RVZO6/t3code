@@ -15,7 +15,8 @@ import {
 } from "@t3tools/client-runtime/voice-input";
 import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
-import { msg } from "gt-i18n";
+import type { GoogleSpeechResult } from "app-t3voice";
+import { msg, type Msg } from "gt-i18n";
 import { Platform } from "nitro-ui-core";
 import { useSyncExternalStore } from "react";
 
@@ -123,6 +124,80 @@ const appleTranscriber: VoiceTranscriber = {
     };
   },
 };
+
+const googleSpeechFailures: Readonly<Record<string, string | Msg>> = {
+  storage: msg("Not enough storage for on-device dictation. Free device storage and retry."),
+  quota: msg("On-device speech quota reached. Let the device rest or charge it, then retry."),
+  busy: msg("On-device speech is busy. Wait for it to finish, then retry dictation."),
+  "needs-update": msg`Update ${{ platform: "Android" }} and its on-device speech services, then retry dictation.`,
+  "download-failed": msg("Speech model download failed. Check your network connection and retry."),
+  "audio-overflow": msg(
+    "The speech engine could not process the complete recording. No text was added. Retry dictation.",
+  ),
+  "incomplete-audio": msg(
+    "Speech recognition could not process the complete recording. No text was added. Retry dictation.",
+  ),
+};
+
+async function runGoogleSpeech(
+  signal: AbortSignal,
+  code: "preparation-failed" | "transcription-failed",
+  run: () => Promise<GoogleSpeechResult>,
+): Promise<string | undefined> {
+  throwIfVoiceTranscriptionAborted(signal);
+  const cancel = () => getNativeVoice().cancelGoogleSpeech();
+  signal.addEventListener("abort", cancel, { once: true });
+  let result: GoogleSpeechResult | undefined;
+  let cause: unknown;
+  try {
+    result = await run();
+  } catch (error) {
+    cause = error;
+  } finally {
+    signal.removeEventListener("abort", cancel);
+  }
+  throwIfVoiceTranscriptionAborted(signal);
+  if (result && result.failure === undefined) return result.value;
+  // The controller words an empty transcript as "no speech", a note that clears itself.
+  if (result?.failure === "no-speech") return "";
+  throw new VoiceTranscriptionError({
+    code,
+    ...translatableMessage(
+      googleSpeechFailures[result?.failure ?? ""] ??
+        (code === "preparation-failed"
+          ? msg`Voice transcription could not prepare this language. Check ${{ service: "Google speech services" }} and try again.`
+          : msg("Voice transcription failed.")),
+    ),
+    cause: cause ?? result?.failure,
+  });
+}
+
+const googleTranscriber: VoiceTranscriber = {
+  async prepare({ signal }): Promise<PreparedVoiceTranscription> {
+    const voice = getNativeVoice();
+    for (const language of voice.preferredLocales()) {
+      const locale = await runGoogleSpeech(signal, "preparation-failed", () =>
+        voice.prepareGoogleSpeech(language),
+      );
+      if (!locale) continue;
+      const transcribe = async (path: string, live: boolean, signal: AbortSignal) =>
+        (await runGoogleSpeech(signal, "transcription-failed", () =>
+          voice.transcribeWithGoogleSpeech(path, locale, live),
+        )) ?? "";
+      return {
+        locale,
+        start: (path, { signal }) => transcribe(path, true, signal),
+        transcribe: (path, { signal }) => transcribe(path, false, signal),
+      };
+    }
+    throw new VoiceTranscriptionError({
+      code: "unsupported-locale",
+      ...translatableMessage(msg("Voice transcription does not support any of your languages.")),
+    });
+  },
+};
+
+const localTranscriber = Platform.OS === "android" ? googleTranscriber : appleTranscriber;
 
 export type VoiceInputTarget = {
   readonly ownerKey: string;
@@ -312,7 +387,7 @@ class GlobalVoiceSession {
       getTranscriber: () => {
         const route = appAtomRegistry.get(voiceRouteAtom);
         if (route !== null) return route.transcriber;
-        return isLocalAppleSpeechAvailable() ? appleTranscriber : null;
+        return isLocalSpeechAvailable() ? localTranscriber : null;
       },
       requestPermission: async () => {
         const voice = getNativeVoice();
@@ -506,7 +581,7 @@ function subscribeLocalSpeech(listener: () => void): () => void {
   };
 }
 
-export function isLocalAppleSpeechAvailable(): boolean {
+export function isLocalSpeechAvailable(): boolean {
   if (!localSpeechProbed) {
     localSpeechProbed = true;
     // Apple's answer is immediate, so the mic is there on the composer's first frame.
@@ -522,11 +597,7 @@ export function isLocalAppleSpeechAvailable(): boolean {
 }
 
 export function useLocalSpeechAvailable(): boolean {
-  return useSyncExternalStore(
-    subscribeLocalSpeech,
-    isLocalAppleSpeechAvailable,
-    isLocalAppleSpeechAvailable,
-  );
+  return useSyncExternalStore(subscribeLocalSpeech, isLocalSpeechAvailable, isLocalSpeechAvailable);
 }
 
 export function useGlobalVoiceInput() {

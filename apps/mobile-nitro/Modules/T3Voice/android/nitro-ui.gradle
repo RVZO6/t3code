@@ -1,0 +1,3 @@
+dependencies {
+  implementation("com.google.mlkit:genai-speech-recognition:1.0.0-alpha2")
+}
