@@ -27,7 +27,8 @@ Native modules in `Modules/`:
   paints from its cached snapshot during the push. Android stubs the files as empty.
 - `T3Voice`: the composer's dictation, run by client-runtime's `VoiceInputController` like
   `apps/mobile`: an `AVAudioRecorder` (16 kHz mono AAC) and Apple's on-device `SpeechTranscriber`
-  (iOS 26+), copied from `apps/mobile/modules/t3-voice-transcription`. There is no server
+  (iOS 26+), copied from `apps/mobile/modules/t3-voice-transcription`. Android runs the ML Kit
+  speech models `apps/mobile` uses, fed from the recorder while the user speaks. There is no server
   transcription fallback yet, and pool simulators cannot record (the host has no microphone).
 - `T3Clerk`: clerk-ios 1.8.1, the version `@clerk/expo-native-components` pins, with its native
   `AuthView`.
