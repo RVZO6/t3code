@@ -372,8 +372,8 @@ const PREPARING_STAGES: ReadonlyArray<WorktreeSetupStage> = WORKTREE_SETUP_STAGE
   tail: [],
 }));
 
-/** Holds the card's place until the server publishes the first setup snapshot. */
-export function WorktreePreparingHeader() {
+/** Holds the card's place until the server publishes the first setup snapshot or the run starts. */
+export function WorktreePreparingHeader({ startsWorktree }: { readonly startsWorktree: boolean }) {
   const theme = useTheme();
   const m = useMessages();
   return (
@@ -387,14 +387,28 @@ export function WorktreePreparingHeader() {
           paddingRight: 4,
         }}
       >
-        <SetupLabel label={m(msg("Setting up worktree…"))} color={theme.muted} running />
+        <SetupLabel
+          label={startsWorktree ? m(msg("Setting up worktree…")) : m(msg("Starting…"))}
+          color={theme.muted}
+          running
+        />
       </View>
-      <View layout={{ height: 1 }} style={{ background: theme.border }} />
-      <View layout={{ paddingTop: 4, paddingBottom: 8 }}>
-        {PREPARING_STAGES.map((stage) => (
-          <StageRow key={stage.id} stage={stage} scriptName={null} setupEndedAt={null} compact />
-        ))}
-      </View>
+      {startsWorktree ? (
+        <>
+          <View layout={{ height: 1 }} style={{ background: theme.border }} />
+          <View layout={{ paddingTop: 4, paddingBottom: 8 }}>
+            {PREPARING_STAGES.map((stage) => (
+              <StageRow
+                key={stage.id}
+                stage={stage}
+                scriptName={null}
+                setupEndedAt={null}
+                compact
+              />
+            ))}
+          </View>
+        </>
+      ) : null}
     </View>
   );
 }

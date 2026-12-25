@@ -273,7 +273,11 @@ function entryCellType(entry: TimelineRow["entry"]): EntryCellType {
 
 type Rows = { [Type in EntryCellType]: TimelineRow } & {
   history: { readonly loading: boolean; readonly error: string | null; readonly hasMore: boolean };
-  worktreeSetup: { readonly setup: WorktreeSetupCardProps | null; readonly chipCarried: boolean };
+  worktreeSetup: {
+    readonly setup: WorktreeSetupCardProps | null;
+    readonly startsWorktree: boolean;
+    readonly chipCarried: boolean;
+  };
   pendingGuest: { readonly guestName: string; readonly message: ThreadGuestMessage };
   mergeBack: null;
 };
@@ -310,6 +314,7 @@ const sameWorktreeSetupRow = (
 ) =>
   left.data.setup?.snapshot === right.data.setup?.snapshot &&
   left.data.setup?.turnStarted === right.data.setup?.turnStarted &&
+  left.data.startsWorktree === right.data.startsWorktree &&
   left.data.chipCarried === right.data.chipCarried;
 
 const samePendingGuestRow = (
@@ -327,7 +332,7 @@ const renderers = {
   ),
   worktreeSetup: ({ item }: { readonly item: { readonly data: Rows["worktreeSetup"] } }) =>
     item.data.setup === null ? (
-      <WorktreePreparingHeader />
+      <WorktreePreparingHeader startsWorktree={item.data.startsWorktree} />
     ) : (
       <WorktreeSetupCard {...item.data.setup} chipCarried={item.data.chipCarried} />
     ),
@@ -1715,8 +1720,17 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
           },
     [worktreeSetupSnapshot, setupTurnStarted, environmentId, threadId],
   );
-  const preparingWorktree =
+  const preparing =
     worktreeSetupProps === null && (latestRun?.status === "preparing" || shellPreparing);
+  // Every first run starts out preparing, with or without a worktree. The outbox can drop the
+  // message before the thread's detail lists its run, so remember what was sent until then.
+  const [sentToWorktree, setSentToWorktree] = useState(false);
+  if (!sentToWorktree && pendingMessage?.workspaceMode === "worktree") setSentToWorktree(true);
+  const preparingRun = projection?.runs.findLast((run) => run.status === "preparing");
+  const startsWorktree =
+    preparingRun === undefined
+      ? sentToWorktree
+      : preparingRun.workspacePreparation?.type === "worktree";
 
   useEffect(() => {
     syncWorktreeSetupDetails(worktreeSetupProps);
@@ -1824,19 +1838,27 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
       listed.push(
         toRow(presented[index]!, index - 1 === setupAnchorIndex ? undefined : presented[index - 1]),
       );
-      if (index === setupAnchorIndex && (worktreeSetupProps !== null || preparingWorktree)) {
+      if (index === setupAnchorIndex && (worktreeSetupProps !== null || preparing)) {
         listed.push({
           type: "worktreeSetup",
           key: `worktree-setup:${threadId}`,
-          data: { setup: worktreeSetupProps, chipCarried: setupFoldRowId !== undefined },
+          data: {
+            setup: worktreeSetupProps,
+            startsWorktree,
+            chipCarried: setupFoldRowId !== undefined,
+          },
         });
       }
     }
-    if (setupAnchorIndex < 0 && (worktreeSetupProps !== null || preparingWorktree)) {
+    if (setupAnchorIndex < 0 && (worktreeSetupProps !== null || preparing)) {
       listed.push({
         type: "worktreeSetup",
         key: `worktree-setup:${threadId}`,
-        data: { setup: worktreeSetupProps, chipCarried: setupFoldRowId !== undefined },
+        data: {
+          setup: worktreeSetupProps,
+          startsWorktree,
+          chipCarried: setupFoldRowId !== undefined,
+        },
       });
     }
     if (pendingEntry !== null && presented.length === 0) {
@@ -2071,12 +2093,13 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     mergeBackPending,
     pendingEntry,
     pendingGuestMessages,
-    preparingWorktree,
+    preparing,
     projection,
     revealedMessageId,
     rows,
     runlessWorkStartedAt,
     setupTurnStarted,
+    startsWorktree,
     syncingMessages,
     theme,
     threadId,
@@ -2173,7 +2196,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
   const showEmptyPlaceholder =
     projection !== null &&
     items.length === 0 &&
-    !preparingWorktree &&
+    !preparing &&
     worktreeSetupProps === null &&
     activeWorkStartedAt === null &&
     pendingGuestMessages.length === 0 &&
