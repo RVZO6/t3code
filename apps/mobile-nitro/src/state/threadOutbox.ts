@@ -270,7 +270,7 @@ const inFlight = new Set<MessageId>();
  */
 type DeliveredChat = Pick<
   QueuedNewChat,
-  "environmentId" | "threadId" | "messageId" | "text" | "createdAt" | "failure"
+  "environmentId" | "threadId" | "messageId" | "text" | "createdAt" | "failure" | "workspaceMode"
 > & {
   readonly attachments: QueuedNewChat["attachments"] | ReadonlyArray<ChatAttachment>;
 };
@@ -317,10 +317,10 @@ function pruneDelivered() {
 
 function finish(chat: QueuedNewChat, attachments: DeliveredChat["attachments"] = chat.attachments) {
   releaseSavedModelPick(chat, chat.modelSelection);
-  const { environmentId, threadId, messageId, text, createdAt } = chat;
+  const { environmentId, threadId, messageId, text, createdAt, workspaceMode } = chat;
   appAtomRegistry.set(deliveredChatsAtom, [
     ...appAtomRegistry.get(deliveredChatsAtom),
-    { environmentId, threadId, messageId, text, createdAt, attachments },
+    { environmentId, threadId, messageId, text, createdAt, workspaceMode, attachments },
   ]);
   stopPruningDelivered ??= appAtomRegistry.subscribe(
     environmentThreadShells.threadShellsAtom,
