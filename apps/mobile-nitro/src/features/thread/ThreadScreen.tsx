@@ -54,6 +54,14 @@ import {
   isBackgroundWorkRefusal,
   threadRuntimeHasInterruptibleRun,
 } from "@t3tools/client-runtime/state/thread-execution";
+import { findRevertCheckpoint } from "@t3tools/client-runtime/state/thread-checkpoints";
+import { rewindFileRestore } from "@t3tools/client-runtime/state/thread-repositories";
+import {
+  deriveProjectionRevertTurnCounts,
+  resolveRevertConfirmDialogCopy,
+  resolveUnrestoredRepositoriesWarning,
+  supportsThreadConversationRollback,
+} from "@t3tools/client-runtime/state/thread-rewind";
 import {
   EMPTY_ENVIRONMENT_THREAD_STATE,
   threadErrorText,
@@ -71,6 +79,7 @@ import {
   terminalAnswerIds,
   type ThreadFeedEntry,
   type ThreadFeedLatestRun,
+  type ThreadFeedMessage,
   type WorkRowCopyCoordinator,
   threadFeedRunIsUnsettled,
 } from "@t3tools/client-runtime/work-log/thread-feed";
@@ -123,6 +132,8 @@ import {
 import type { DetailRoutes } from "../../routes.ts";
 import { useDeviceSupportEnabled, useThreadDevicePreviewCount } from "../../state/device.ts";
 import { orchestrationEnvironment } from "../../state/orchestration.ts";
+import { filesystemEnvironment } from "../../state/filesystem.ts";
+import { revertThreadCheckpointMessage } from "../../state/revertThreadCheckpoint.ts";
 import { usePromptSuggestion } from "./usePromptSuggestion.ts";
 import { useCanMoveThreads } from "../../state/peerLinks.ts";
 import { useServerBrowserEnabled, useThreadServerBrowserTabCount } from "../../state/preview.ts";
@@ -189,6 +200,7 @@ import { ChildThreadApprovals } from "./ChildThreadApprovals.tsx";
 import { ArtifactTemplateCard, renderArtifactTemplate } from "./ArtifactTemplateCard.tsx";
 import {
   appendComposerTemplate,
+  applyRevertedComposerDraft,
   Composer,
   insertComposerCitation,
   useComposerQuoteLocked,
@@ -331,6 +343,8 @@ const sameEntryRow = (
   left.data.foldLoadFailed === right.data.foldLoadFailed &&
   left.data.worktreeSetupFold?.snapshot === right.data.worktreeSetupFold?.snapshot &&
   left.data.worktreeSetupFold?.turnStarted === right.data.worktreeSetupFold?.turnStarted &&
+  left.data.revertTurnCount === right.data.revertTurnCount &&
+  left.data.revertDisabled === right.data.revertDisabled &&
   left.data.dimmed === right.data.dimmed &&
   sameIds(left.data.expandedRowIds, right.data.expandedRowIds);
 
@@ -1542,6 +1556,7 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
           guestShare={guestShare}
           shellPreparing={shell?.runtime?.status === "preparing"}
           hasWorktree={shell?.worktreePath != null}
+          worktreePath={shell?.worktreePath ?? null}
           syncingMessages={syncingMessages}
           latestRun={latestRun}
           runlessWorkStartedAt={runlessWorkStartedAt}
@@ -1549,7 +1564,10 @@ export function ThreadScreen(props?: { readonly inspectorPreview?: ThreadInspect
           workingThreads={counts.working}
           threadsNeedingYou={counts.needsYou}
           captainAsks={counts.asks}
+          activeThreadBusy={runControls.busy}
           hasSubagents={hasSubagents}
+          isProviderSubagent={isProviderSubagent}
+          fallbackProviderInstanceId={shell?.modelSelection.instanceId ?? null}
           cwd={cwd}
           canQuoteBase={hasComposer && canOperate}
           openAgents={openAgents}
@@ -1630,6 +1648,7 @@ interface ThreadTimelinePaneProps {
   readonly guestShare: ReturnType<typeof useThreadGuestShare>;
   readonly shellPreparing: boolean;
   readonly hasWorktree: boolean;
+  readonly worktreePath: string | null;
   readonly syncingMessages: boolean;
   readonly latestRun: ThreadFeedLatestRun | null;
   readonly runlessWorkStartedAt: string | null;
@@ -1639,7 +1658,10 @@ interface ThreadTimelinePaneProps {
   /** Threads this captain runs that wait for the user. */
   readonly threadsNeedingYou: number;
   readonly captainAsks: boolean;
+  readonly activeThreadBusy: boolean;
   readonly hasSubagents: boolean;
+  readonly isProviderSubagent: boolean;
+  readonly fallbackProviderInstanceId: string | null;
   readonly cwd: string | null;
   readonly canQuoteBase: boolean;
   readonly openAgents: () => void;
@@ -1661,6 +1683,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     guestShare,
     shellPreparing,
     hasWorktree,
+    worktreePath,
     syncingMessages,
     latestRun,
     runlessWorkStartedAt,
@@ -1668,7 +1691,10 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     workingThreads,
     threadsNeedingYou,
     captainAsks,
+    activeThreadBusy,
     hasSubagents,
+    isProviderSubagent,
+    fallbackProviderInstanceId,
     cwd,
     canQuoteBase,
     openAgents,
@@ -1689,15 +1715,12 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
   const items = useAtomValue(
     environmentThreadDetails.isolatedTimelineVisibleTurnItemsAtom(threadRef),
   );
-  const windowsHost =
-    useAtomValue(serverEnvironment.configValueAtom(environmentId))?.environment.platform.os ===
-    "windows";
-  const windowsDrivePaths = useAtomValue(
-    serverEnvironment.configValueAtom(environmentId),
-    (config) => config?.environment.capabilities.windowsDrivePaths,
-  );
+  const serverConfig = useAtomValue(serverEnvironment.configValueAtom(environmentId));
+  const windowsHost = serverConfig?.environment.platform.os === "windows";
+  const windowsDrivePaths = serverConfig?.environment.capabilities.windowsDrivePaths;
   const {
     hasMoreHistory,
+    gaps: historyGaps,
     loading: historyLoading,
     error: historyError,
   } = useAtomValue(environmentThreadDetails.historyAtom(threadRef));
@@ -1759,6 +1782,16 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
   const revealedMessageId = jumpId ?? jumpAnchor?.sourceId ?? null;
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(new Set());
   const [expandedRows, setExpandedRows] = useState<ReadonlySet<string>>(new Set());
+  const [revertingCheckpoint, setRevertingCheckpoint] = useState(false);
+  const revertInFlightRef = useRef(false);
+  const revertPromptingRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(
+    () => () => {
+      mountedRef.current = false;
+    },
+    [],
+  );
   // Latched from the first rows: the user message the thread opens at, or null for its end.
   const [openAnchorKey, setOpenAnchorKey] = useState<string | null | undefined>(() =>
     openAtLastUserMessage ? undefined : null,
@@ -1878,6 +1911,37 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     readonly entries: ReadonlyMap<string, string>;
   } | null>(null);
 
+  const activeProviderInstanceId =
+    projection?.providerThreads.find(
+      (candidate) => candidate.id === projection.thread.activeProviderThreadId,
+    )?.providerInstanceId ?? null;
+  const supportsConversationRollback = supportsThreadConversationRollback({
+    canOperateThread: canQuoteBase,
+    isProviderSubagent,
+    providers: serverConfig?.providers ?? [],
+    activeProviderInstanceId,
+    fallbackProviderInstanceId,
+  });
+  const revertDisabled = revertingCheckpoint || activeThreadBusy || pendingEntry !== null;
+  const unsettledRunIdForRevert = threadFeedRunIsUnsettled(latestRun) ? latestRun.runId : null;
+  const revertTurnCountByMessageId = useMemo(
+    () =>
+      deriveProjectionRevertTurnCounts({
+        projection,
+        supportsConversationRollback,
+        hasMoreHistory,
+        historyGaps,
+        unsettledRunId: unsettledRunIdForRevert,
+      }),
+    [
+      projection,
+      supportsConversationRollback,
+      hasMoreHistory,
+      historyGaps,
+      unsettledRunIdForRevert,
+    ],
+  );
+
   // The native List owns its rows outside React; the feed builder reuses its unchanged prefix.
   useEffect(() => {
     const captain = projection?.thread.captain ?? null;
@@ -1970,6 +2034,10 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
         unsettledRunId !== null &&
         entry.runId === unsettledRunId &&
         entry.activities[0]?.projectedItem.item.status === "running";
+      const revertTurnCount =
+        message !== null && message.role === "user"
+          ? revertTurnCountByMessageId.get(message.id)
+          : undefined;
       return {
         type: entryCellType(entry),
         key: entry.id,
@@ -1980,6 +2048,8 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
           ...(continuesSteer ? { continuesSteer } : {}),
           compactionActive,
           foldLoadFailed: isRunFoldLoadFailed(entry, failedAnchorsByRun),
+          revertTurnCount,
+          revertDisabled: revertTurnCount !== undefined ? revertDisabled : undefined,
           dimmed: syncingMessages,
           ...(entry.id === setupFoldRowId ? { worktreeSetupFold: worktreeSetupProps } : {}),
         },
@@ -2297,6 +2367,8 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     preparing,
     projection,
     revealedMessageId,
+    revertDisabled,
+    revertTurnCountByMessageId,
     rows,
     runlessWorkStartedAt,
     setupTurnStarted,
@@ -2338,6 +2410,106 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
     [canQuoteBase, threadRef],
   );
 
+  const onRevertUserMessage = useCallback(
+    async (turnCount: number, message: ThreadFeedMessage) => {
+      if (revertInFlightRef.current || revertPromptingRef.current || !canQuoteBase) return;
+      if (activeThreadBusy || pendingEntry !== null) {
+        void showAlert(
+          mNow(msg("Edit from here")),
+          mNow(msg("Interrupt the current turn before reverting checkpoints.")),
+        );
+        return;
+      }
+      revertPromptingRef.current = true;
+      let fileRestore: ReturnType<typeof rewindFileRestore> = null;
+      let currentProjection: ThreadStructure | null = null;
+      try {
+        currentProjection = Option.getOrNull(
+          appAtomRegistry.get(environmentThreadDetails.stateAtom(threadRef)).data,
+        );
+        const checkpoint = findRevertCheckpoint(currentProjection, turnCount);
+        let taskFolder: { readonly projectIsWorktree: boolean } | null | undefined;
+        if (checkpoint?.status === "missing" && worktreePath !== null) {
+          const taskFolderResult = await executeAtomQuery(
+            appAtomRegistry,
+            filesystemEnvironment.taskFolder({
+              environmentId,
+              input: { worktreePath },
+            }),
+            { reportFailure: false },
+          );
+          if (taskFolderResult._tag === "Success") {
+            taskFolder = taskFolderResult.value.taskFolder;
+          }
+        }
+        if (!mountedRef.current) return;
+        fileRestore =
+          currentProjection === null || worktreePath === null
+            ? null
+            : rewindFileRestore({ projection: currentProjection, checkpoint, taskFolder });
+      } finally {
+        revertPromptingRef.current = false;
+      }
+      const copy = resolveRevertConfirmDialogCopy(fileRestore, mNow);
+      const alertActions: Array<{
+        readonly title: string;
+        readonly style: "cancel" | "destructive" | "default";
+      }> = [{ title: copy.cancelLabel, style: "cancel" }];
+      let restoreFilesIndex = -1;
+      if (copy.restoreFilesLabel !== null) {
+        restoreFilesIndex = alertActions.length;
+        alertActions.push({ title: copy.restoreFilesLabel, style: "destructive" });
+      }
+      const keepChangesIndex = alertActions.length;
+      alertActions.push({ title: copy.keepChangesLabel, style: "default" });
+      const warnUnrestored = (repositories: ReadonlyArray<string>) => {
+        const warning = resolveUnrestoredRepositoriesWarning(repositories, mNow);
+        void showAlert(warning.title, warning.description);
+      };
+      const choice = await showAlert(copy.title, copy.message, alertActions);
+      if (choice < 0 || (choice !== restoreFilesIndex && choice !== keepChangesIndex)) return;
+      if (revertInFlightRef.current) return;
+      revertInFlightRef.current = true;
+      if (mountedRef.current) setRevertingCheckpoint(true);
+      try {
+        const latestProjection =
+          Option.getOrNull(
+            appAtomRegistry.get(environmentThreadDetails.stateAtom(threadRef)).data,
+          ) ?? currentProjection;
+        const result = await revertThreadCheckpointMessage({
+          environmentId,
+          threadId,
+          message,
+          turnCount,
+          restoreFiles: choice === restoreFilesIndex,
+          projection: latestProjection,
+          onDraftMerged: (mergedText) => applyRevertedComposerDraft(threadRef, mergedText),
+          onLateUnrestored: warnUnrestored,
+        });
+        if (result.unrestoredRepositories.length > 0) {
+          warnUnrestored(result.unrestoredRepositories);
+        }
+      } catch (error) {
+        void showAlert(
+          mNow(msg("Could not rewind conversation")),
+          errorDisplayMessage(error, mNow) ?? mNow(msg("Failed to revert thread state.")),
+        );
+      } finally {
+        revertInFlightRef.current = false;
+        if (mountedRef.current) setRevertingCheckpoint(false);
+      }
+    },
+    [
+      activeThreadBusy,
+      canQuoteBase,
+      environmentId,
+      pendingEntry,
+      threadId,
+      threadRef,
+      worktreePath,
+    ],
+  );
+
   const actions = useMemo<TimelineActions>(
     () => ({
       threadRef,
@@ -2346,6 +2518,9 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
       canQuoteBase,
       onQuote: (citation) => insertComposerCitation(threadRef, citation),
       renderTemplate,
+      onRevertUserMessage: canQuoteBase
+        ? (turnCount, message) => void onRevertUserMessage(turnCount, message)
+        : undefined,
       copyWorkRow: (request, onCopied) => {
         let coordinator = workRowCopyRef.current;
         if (coordinator === null) {
@@ -2390,6 +2565,7 @@ const ThreadTimelinePane = memo(function ThreadTimelinePane(props: ThreadTimelin
       cwd,
       environmentId,
       foldExpansion,
+      onRevertUserMessage,
       openAgents,
       renderTemplate,
       threadId,
