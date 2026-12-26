@@ -35,6 +35,7 @@ import {
   isContextHandoffActivityGroup,
   type ThreadFeedActivity,
   type ThreadFeedEntry,
+  type ThreadFeedMessage,
   type WorkRowCopyRequest,
   workEntryRowLabel,
 } from "@t3tools/client-runtime/work-log/thread-feed";
@@ -152,6 +153,9 @@ export interface TimelineActions {
   readonly openAgents: () => void;
   readonly toggleFold: (runId: RunId, deferredWorkItemIds?: ReadonlyArray<string>) => void;
   readonly loadEarlier: () => void;
+  readonly onRevertUserMessage?:
+    | ((turnCount: number, message: ThreadFeedMessage) => void)
+    | undefined;
 }
 
 export const TimelineContext = createContext<TimelineActions | null>(null);
@@ -189,6 +193,8 @@ export interface TimelineRow {
   readonly compactionActive: boolean;
   readonly foldLoadFailed?: boolean;
   readonly worktreeSetupFold?: WorktreeSetupCardProps | null;
+  readonly revertTurnCount?: number | undefined;
+  readonly revertDisabled?: boolean | undefined;
   /** The cached entry can be out of date while the thread checks in. */
   readonly dimmed?: boolean;
 }
@@ -484,6 +490,30 @@ export const CopyButton = memo(function CopyButton(props: {
   );
 });
 
+const REVERT_DISABLED_STYLE = { opacity: 0.4 } as const;
+
+const RevertUserMessageButton = memo(function RevertUserMessageButton(props: {
+  readonly turnCount: number;
+  readonly message: ThreadFeedMessage;
+  readonly disabled: boolean;
+}) {
+  const theme = useTheme();
+  const m = useMessages();
+  const { onRevertUserMessage } = useActions();
+  if (!onRevertUserMessage) return null;
+  return (
+    <Pressable
+      disabled={props.disabled}
+      onPress={() => onRevertUserMessage(props.turnCount, props.message)}
+      accessibilityTitle={m(msg("Edit from here"))}
+      layout={COPY_LAYOUT_28}
+      style={props.disabled ? REVERT_DISABLED_STYLE : undefined}
+    >
+      <Icon name="pencil" size={14} color={theme.iconSubtle} />
+    </Pressable>
+  );
+});
+
 export function automationRowId(messageId: string): string {
   return `automation:${messageId}`;
 }
@@ -658,6 +688,8 @@ const AutomationMessage = memo(function AutomationMessage(props: {
   readonly entry: Extract<ThreadFeedEntry, { type: "message" }>;
   readonly expanded: boolean;
   readonly continuesSteer: boolean;
+  readonly revertTurnCount?: number | undefined;
+  readonly revertDisabled?: boolean | undefined;
 }) {
   const theme = useTheme();
   const styles = getTimelineThemeStyles(theme);
@@ -770,6 +802,13 @@ const AutomationMessage = memo(function AutomationMessage(props: {
             <Text fontSize={12} fontWeight="medium" color={theme.secondary}>
               {formatMessageTime(message.createdAt)}
             </Text>
+            {typeof props.revertTurnCount === "number" ? (
+              <RevertUserMessageButton
+                turnCount={props.revertTurnCount}
+                message={message}
+                disabled={props.revertDisabled === true}
+              />
+            ) : null}
             {copied.trim().length > 0 ? <CopyButton text={copied} /> : null}
           </View>
         ) : null}
@@ -781,6 +820,8 @@ const AutomationMessage = memo(function AutomationMessage(props: {
 const UserMessage = memo(function UserMessage(props: {
   readonly entry: Extract<TimelineRow["entry"], { type: "message" }>;
   readonly continuesSteer: boolean;
+  readonly revertTurnCount?: number | undefined;
+  readonly revertDisabled?: boolean | undefined;
 }) {
   const theme = useTheme();
   const styles = getTimelineThemeStyles(theme);
@@ -953,6 +994,13 @@ const UserMessage = memo(function UserMessage(props: {
           <Text fontSize={12} fontWeight="medium" color={theme.secondary}>
             {formatMessageTime(message.createdAt)}
           </Text>
+          {typeof props.revertTurnCount === "number" ? (
+            <RevertUserMessageButton
+              turnCount={props.revertTurnCount}
+              message={message}
+              disabled={props.revertDisabled === true}
+            />
+          ) : null}
           {copied.trim().length > 0 ? <CopyButton text={copied} /> : null}
         </View>
       </View>
@@ -2131,10 +2179,19 @@ function TimelineEntryContent(props: { readonly row: TimelineRow }) {
             entry={entry}
             expanded={props.row.expandedRowIds.includes(automationRowId(entry.message.id))}
             continuesSteer={props.row.continuesSteer === true}
+            revertTurnCount={props.row.revertTurnCount}
+            revertDisabled={props.row.revertDisabled}
           />
         );
       }
-      return <UserMessage entry={entry} continuesSteer={props.row.continuesSteer === true} />;
+      return (
+        <UserMessage
+          entry={entry}
+          continuesSteer={props.row.continuesSteer === true}
+          revertTurnCount={props.row.revertTurnCount}
+          revertDisabled={props.row.revertDisabled}
+        />
+      );
     case "run-fold":
       return (
         <RunFold

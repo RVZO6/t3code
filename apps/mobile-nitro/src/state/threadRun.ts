@@ -146,6 +146,12 @@ function canSteerRun(
   return workflow?.canPromoteToSteer === true && !runStopRequested(projection, activeRunId);
 }
 
+/** `useThreadRunControls().busy` outside React. */
+export function readThreadBusy(ref: ThreadRef): boolean {
+  const thread = appAtomRegistry.get(environmentThreadDetails.threadAtom(ref));
+  return thread !== null && threadRuntimeIsActive(deriveThreadRuntime(thread.projection));
+}
+
 /** `useThreadRunControls().canSteer` outside React, for sends that bypass the composer. */
 export function readThreadCanSteer(ref: ThreadRef): boolean {
   const thread = appAtomRegistry.get(environmentThreadDetails.threadAtom(ref));
