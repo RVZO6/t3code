@@ -24,6 +24,7 @@ import com.margelo.nitro.renderer.ViewState
 import java.io.File
 import java.net.URL
 import java.util.concurrent.Executors
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -151,22 +152,18 @@ private class ZoomableImageView(context: Context) : ImageView(context) {
   private var panY = 0f
   private var lastX = 0f
   private var lastY = 0f
+  private var lastSpan = 0f
   private var loadGeneration = 0L
   private var currentUrl: String? = null
 
   val isZoomed: Boolean get() = zoomScale > 1.02f
 
+  // Only for double-tap drags: it ignores a pinch until the fingers are 27 mm apart.
   private val scaleDetector = ScaleGestureDetector(
     context,
     object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
       override fun onScale(detector: ScaleGestureDetector): Boolean {
-        zoomScale = (zoomScale * detector.scaleFactor).coerceIn(1f, 5f)
-        if (zoomScale <= 1.02f) {
-          zoomScale = 1f
-          panX = 0f
-          panY = 0f
-        }
-        applyTransform()
+        if (lastSpan == 0f) zoomBy(detector.scaleFactor, detector.focusX, detector.focusY)
         return true
       }
     },
@@ -201,6 +198,17 @@ private class ZoomableImageView(context: Context) : ImageView(context) {
     applyTransform()
   }
 
+  /** Zooms about a point; the view scales about its center, so the pan keeps that point in place. */
+  private fun zoomBy(factor: Float, x: Float, y: Float) {
+    val previousScale = zoomScale
+    zoomScale = (zoomScale * factor).coerceIn(1f, 5f)
+    val focusX = x - width * 0.5f
+    val focusY = y - height * 0.5f
+    panX = focusX + (panX - focusX) * zoomScale / previousScale
+    panY = focusY + (panY - focusY) * zoomScale / previousScale
+    applyTransform()
+  }
+
   private fun applyTransform() {
     scaleX = zoomScale
     scaleY = zoomScale
@@ -223,32 +231,40 @@ private class ZoomableImageView(context: Context) : ImageView(context) {
   }
 
   override fun onTouchEvent(event: MotionEvent): Boolean {
-    // Local coordinates shift with this view's own zoom and pan, which the detector would read as
-    // finger movement. Parent coordinates stay put under a still finger.
+    // Local coordinates shrink and shift with this view's own zoom and pan, so a drag read from
+    // them lags the finger. Parent coordinates follow the finger one to one.
     val stableEvent = MotionEvent.obtain(event)
     stableEvent.transform(matrix)
+    trackFingers(stableEvent)
     scaleDetector.onTouchEvent(stableEvent)
+    gestureDetector.onTouchEvent(stableEvent)
     stableEvent.recycle()
-    gestureDetector.onTouchEvent(event)
     if (isZoomed || event.pointerCount > 1) {
       parent?.requestDisallowInterceptTouchEvent(true)
     }
-    when (event.actionMasked) {
-      MotionEvent.ACTION_DOWN -> {
-        lastX = event.x
-        lastY = event.y
-      }
-      MotionEvent.ACTION_MOVE -> {
-        if (isZoomed && !scaleDetector.isInProgress) {
-          panX += event.x - lastX
-          panY += event.y - lastY
-          applyTransform()
-        }
-        lastX = event.x
-        lastY = event.y
-      }
-    }
+    val ended =
+      event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL
+    if (ended && !isZoomed) resetZoom()
     return true
+  }
+
+  /** Keeps the image under the fingers. Tracking restarts whenever one lands or lifts. */
+  private fun trackFingers(event: MotionEvent) {
+    val lifted = if (event.actionMasked == MotionEvent.ACTION_POINTER_UP) event.actionIndex else -1
+    val fingers = (0 until event.pointerCount).filter { it != lifted }
+    val x = fingers.map(event::getX).average().toFloat()
+    val y = fingers.map(event::getY).average().toFloat()
+    val span = fingers.map { hypot(event.getX(it) - x, event.getY(it) - y) }.average().toFloat()
+    // A one-finger scale is a double-tap drag, which zooms without panning.
+    val doubleTapDrag = fingers.size == 1 && scaleDetector.isInProgress
+    if (event.actionMasked == MotionEvent.ACTION_MOVE && !doubleTapDrag) {
+      panX += x - lastX
+      panY += y - lastY
+      zoomBy(if (span > 0f && lastSpan > 0f) span / lastSpan else 1f, x, y)
+    }
+    lastX = x
+    lastY = y
+    lastSpan = span
   }
 
   fun loadIfChanged(urlString: String) {
