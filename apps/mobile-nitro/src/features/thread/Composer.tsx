@@ -264,7 +264,11 @@ function RoundButton(props: {
   const sendSize = props.large ? 42 : 30;
   const sendIconSize = props.large ? 19 : 15;
   const iconSize = props.large ? 20 : 18;
-  const onFill = danger ? theme.danger : secondary ? theme.secondaryFillForeground : theme.primaryForeground;
+  const onFill = danger
+    ? theme.danger
+    : secondary
+      ? theme.secondaryFillForeground
+      : theme.primaryForeground;
   const layout = {
     width: props.filled && props.large ? 52 : BUTTON,
     height: BUTTON,
