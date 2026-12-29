@@ -296,6 +296,11 @@ export declare class T3Platform extends HybridObject {
   /** Opens Android 16+ Live Update / promoted notification settings; returns false when unsupported. */
   openAndroidLiveUpdateSettings(): boolean;
 
+  /** Personal build: the temporary relay of the official app's alerts; `off`, `needsAccess` or `on`. */
+  officialNotificationRelayState(): string;
+  setOfficialNotificationRelay(enabled: boolean): void;
+  openOfficialNotificationAccessSettings(): boolean;
+
   /** Returns pending payloads handed off by the iOS Share Extension or Android Share Intent. */
   getIncomingSharePayloads(): IncomingSharePayload[];
 

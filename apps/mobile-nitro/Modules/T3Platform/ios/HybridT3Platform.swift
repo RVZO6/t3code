@@ -456,6 +456,10 @@ final class HybridT3Platform: HybridT3PlatformSpec {
 
   func openAndroidLiveUpdateSettings() throws -> Bool { false }
 
+  func officialNotificationRelayState() throws -> String { "off" }
+  func setOfficialNotificationRelay(enabled: Bool) throws {}
+  func openOfficialNotificationAccessSettings() throws -> Bool { false }
+
   func getIncomingSharePayloads() throws -> [IncomingSharePayload] {
     T3AppGroupStore.getIncomingSharePayloads()
   }
