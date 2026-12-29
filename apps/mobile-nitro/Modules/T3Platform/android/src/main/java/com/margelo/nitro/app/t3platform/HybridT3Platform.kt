@@ -631,6 +631,15 @@ class HybridT3Platform : HybridT3PlatformSpec() {
   override fun openAndroidLiveUpdateSettings(): Boolean =
     T3AgentNotifications.openLiveUpdateSettings(AndroidHost.context)
 
+  override fun officialNotificationRelayState(): String =
+    OfficialNotificationRelay.state(AndroidHost.context)
+
+  override fun setOfficialNotificationRelay(enabled: Boolean) =
+    OfficialNotificationRelay.setEnabled(AndroidHost.context, enabled)
+
+  override fun openOfficialNotificationAccessSettings(): Boolean =
+    OfficialNotificationRelay.openAccessSettings(AndroidHost.context)
+
   override fun getIncomingSharePayloads(): Array<IncomingSharePayload> =
     T3AndroidIncomingShareStore.getPayloads(AndroidHost.context)
 
