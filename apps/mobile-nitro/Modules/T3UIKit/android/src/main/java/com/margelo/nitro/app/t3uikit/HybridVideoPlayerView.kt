@@ -8,9 +8,11 @@ import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.TextureView
 import android.view.View
+import android.webkit.WebChromeClient
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
 import androidx.core.content.FileProvider
+import androidx.core.view.ancestors
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -20,6 +22,7 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import androidx.recyclerview.widget.RecyclerView
 import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.Promise
 import com.margelo.nitro.core.callAndForget
@@ -126,11 +129,23 @@ private class VideoPlayerHostView(context: Context) : FrameLayout(context), Play
         setShowPreviousButton(false)
         setShowNextButton(false)
         controllerShowTimeoutMs = CONTROLS_TIMEOUT_MS
+        // Media3 shows its full-screen button only with a listener.
+        setFullscreenButtonClickListener { entering ->
+          if (entering) enterFullscreen() else fullscreen.exit()
+        }
       }
   private var player: ExoPlayer? = null
   private var url = ""
   private var playWhenReady = false
   private var positionMs = 0L
+  // New messages can scroll this row away behind the video, so only losing the whole list closes it.
+  private val fullscreen by lazy {
+    FullscreenVideoChromeClient(
+      ancestors.firstNotNullOfOrNull { it as? RecyclerView } ?: this,
+      onAppHidden = { player?.pause() },
+    )
+  }
+  private var isFullscreen = false
 
   var onReady: Callback<(width: Double, height: Double, durationSec: Double) -> Unit>? = null
   var onError: Callback<(message: String) -> Unit>? = null
@@ -176,13 +191,29 @@ private class VideoPlayerHostView(context: Context) : FrameLayout(context), Play
   }
 
   override fun onDetachedFromWindow() {
-    release()
+    // Leaving full screen releases it, if this view did not come back by then.
+    if (!isFullscreen) release()
     super.onDetachedFromWindow()
   }
 
   override fun onWindowVisibilityChanged(visibility: Int) {
     super.onWindowVisibilityChanged(visibility)
-    if (visibility != View.VISIBLE) player?.pause()
+    // In full screen this only says that the row scrolled away or the phone rotated.
+    if (visibility != View.VISIBLE && !isFullscreen) player?.pause()
+  }
+
+  private fun enterFullscreen() {
+    isFullscreen = true
+    removeView(playerView)
+    fullscreen.onShowCustomView(
+      playerView,
+      WebChromeClient.CustomViewCallback {
+        isFullscreen = false
+        addView(playerView)
+        playerView.setFullscreenButtonState(false)
+        if (!isAttachedToWindow) release()
+      },
+    )
   }
 
   private fun open() {
@@ -235,6 +266,7 @@ private class VideoPlayerHostView(context: Context) : FrameLayout(context), Play
   }
 
   override fun onPlayerError(error: PlaybackException) {
+    if (isFullscreen) fullscreen.exit()
     onError?.callAndForget("Could not play video (${error.errorCodeName}).")
   }
 
