@@ -6,7 +6,6 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebChromeClient
-import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -18,11 +17,13 @@ import com.margelo.nitro.renderer.ActivityAttachment
 import com.margelo.nitro.renderer.AndroidHost
 
 /**
- * Shows a page's full-screen video over the whole Activity. Rotating recreates the Activity, so the
- * video moves to the new one instead of leaving full screen.
+ * Shows the full-screen video of a page, or of the native player, over the whole Activity. Rotating
+ * recreates the Activity, so the video moves to the new one instead of leaving full screen.
  */
-internal class FullscreenVideoChromeClient(private val webView: WebView) :
-  WebChromeClient(), ActivityAttachment {
+internal class FullscreenVideoChromeClient(
+  private val owner: View,
+  private val onAppHidden: () -> Unit = {},
+) : WebChromeClient(), ActivityAttachment {
   private val mainHandler = Handler(Looper.getMainLooper())
   private var videoView: View? = null
   private var videoCallback: CustomViewCallback? = null
@@ -42,18 +43,19 @@ internal class FullscreenVideoChromeClient(private val webView: WebView) :
         hideSystemBars(it)
       }
     }
+    if (event == Lifecycle.Event.ON_STOP && activity?.isChangingConfigurations == false) onAppHidden()
   }
 
   init {
     AndroidHost.register(this)
-    webView.addOnAttachStateChangeListener(
+    owner.addOnAttachStateChangeListener(
       object : View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) = Unit
 
         override fun onViewDetachedFromWindow(v: View) {
           if (videoView == null || activity?.isChangingConfigurations != false) return
           // Views must not move during the window's detach pass.
-          mainHandler.post { if (!webView.isAttachedToWindow) exit() }
+          mainHandler.post { if (!owner.isAttachedToWindow) exit() }
         }
       },
     )
