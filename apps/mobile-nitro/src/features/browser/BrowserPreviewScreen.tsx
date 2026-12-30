@@ -173,7 +173,7 @@ export function BrowserPreviewScreen(props?: {
             pdfUri={pdfUri}
             ref={streamRef}
             interactive
-            background={theme.sheet}
+            background={theme.sheetSolid}
             onPictureInPicture={onPictureInPicture}
             onStreamingChange={setStreaming}
             onControl={(control) => setCanControl(control?.controller === "you")}
