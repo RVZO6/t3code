@@ -1202,6 +1202,22 @@ function startAnnotation(
   });
   textSection.appendChild(createField("Line height", lineHeight));
 
+  const swatchCanvas = document.createElement("canvas");
+  swatchCanvas.width = 1;
+  swatchCanvas.height = 1;
+  // Color inputs take only #rrggbb, while computed and typed colors can use any CSS format.
+  const showSwatch = (swatch: HTMLInputElement, value: string): void => {
+    if (!CSS.supports("color", value)) return;
+    const context = swatchCanvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return;
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, 1, 1);
+    context.fillStyle = value;
+    context.fillRect(0, 0, 1, 1);
+    const [red = 0, green = 0, blue = 0] = context.getImageData(0, 0, 1, 1).data;
+    swatch.value = `#${[red, green, blue].map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
+  };
+
   const createColorRow = (
     labelText: string,
     property: string,
@@ -1233,7 +1249,7 @@ function startAnnotation(
       const value = text.value.trim();
       if (!value) return;
       setStyleForSelected(property, value);
-      if (/^#[0-9a-f]{6}$/i.test(value)) color.value = value;
+      showSwatch(color, value);
     });
     control.append(color, text);
     row.append(label, control);
@@ -1393,9 +1409,14 @@ function startAnnotation(
     )
       ? computed.fontFamily
       : "inherit";
-    textColor.text.value = computed.color;
-    backgroundColor.text.value = computed.backgroundColor;
-    borderColor.text.value = computed.borderColor;
+    for (const [control, value] of [
+      [textColor, computed.color],
+      [backgroundColor, computed.backgroundColor],
+      [borderColor, computed.borderColor],
+    ] as const) {
+      control.text.value = value;
+      showSwatch(control.color, value);
+    }
     opacity.value = computed.opacity;
     radius.value = String(Math.round(Number.parseFloat(computed.borderRadius) || 0));
     borderWidth.value = String(Math.round(Number.parseFloat(computed.borderWidth) || 0));

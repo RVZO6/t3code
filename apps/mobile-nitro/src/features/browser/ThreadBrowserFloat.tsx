@@ -99,7 +99,7 @@ function FloatingBrowserPlayer(props: {
         borderWidth: 1,
       }}
       style={{
-        background: theme.sheet,
+        background: theme.sheetSolid,
         borderColor: theme.border,
         cornerRadius: 16,
       }}
@@ -116,7 +116,7 @@ function FloatingBrowserPlayer(props: {
                 : null
             }
             interactive={false}
-            background={theme.sheet}
+            background={theme.sheetSolid}
             compact
             paused={!props.live}
             onViewport={setViewport}
