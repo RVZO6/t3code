@@ -27,10 +27,7 @@ const cache = new WeakMap<Theme, HtmlRenderTheme>();
  * apps. WebViews cannot load bundled fonts, so it uses system stacks.
  * One object per theme, so a changed identity means a changed theme.
  */
-function themeFor(
-  appTheme: Theme,
-  customThemes: ReadonlyArray<ThemeDefinition>,
-): HtmlRenderTheme {
+function themeFor(appTheme: Theme, customThemes: ReadonlyArray<ThemeDefinition>): HtmlRenderTheme {
   const { id: themeId, appearance } = appTheme;
   let theme = cache.get(appTheme);
   if (theme === undefined) {
