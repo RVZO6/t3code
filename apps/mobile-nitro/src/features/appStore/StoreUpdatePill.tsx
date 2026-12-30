@@ -15,6 +15,7 @@ import {
 } from "../../ui/noticeRow.ts";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
+import { nitroPlusUpdateLabelAtom } from "./nitroPlusUpdate.ts";
 import { openStorePage, storeUpdateAtom } from "./storeUpdate.ts";
 
 /** The store release to offer, or null once the user has closed its notice. */
@@ -35,6 +36,7 @@ export function StoreUpdatePill(props: {
   const { row, raised } = props;
   const theme = useTheme();
   const m = useMessages();
+  const nitroPlusLabel = useAtomValue(nitroPlusUpdateLabelAtom);
   const pillRef = useNoticeEntrance();
   const placed = useRef(false);
   const height = NOTICE_HEIGHT - 2;
@@ -99,7 +101,7 @@ export function StoreUpdatePill(props: {
           iosRenderer="label"
           layout={{ flexShrink: 1, minWidth: 0 }}
         >
-          {m(msg("Update available"))}
+          {nitroPlusLabel ?? m(msg("Update available"))}
         </Text>
       </Pressable>
       <Pressable

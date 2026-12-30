@@ -293,6 +293,12 @@ final class HybridT3Platform: HybridT3PlatformSpec {
     return .async { nil }
   }
 
+  func installNitroPlusUpdate(
+    planJson: String, onProgress: any Callback<(Double), Void>
+  ) throws -> any Promise<String> {
+    return .async { "cancelled" }
+  }
+
   func pastedText() throws -> any Promise<String?> {
     return .async { @MainActor in UIPasteboard.general.string }
   }
