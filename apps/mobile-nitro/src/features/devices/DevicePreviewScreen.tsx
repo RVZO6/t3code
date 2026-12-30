@@ -271,10 +271,10 @@ export function DevicePreviewScreen(props?: { readonly inspector?: DevicePreview
     }
   };
 
-  const { ink, scheme } = browserInk(theme.sheet);
+  const { ink, scheme } = browserInk(theme.sheetSolid);
 
   return (
-    <View layout={{ flex: 1 }} style={{ background: theme.sheet }}>
+    <View layout={{ flex: 1 }} style={{ background: theme.sheetSolid }}>
       {preview && focused && foreground ? (
         <OpenDevicePreview
           key={`${preview.key}:${streamAttempt}`}
@@ -420,7 +420,7 @@ function OpenDevicePreview({
       deviceId={session.deviceId}
       serveSimOnly={serveSimOnly}
       colors={{
-        background: theme.sheet,
+        background: theme.sheetSolid,
         foreground: theme.foreground,
         muted: theme.muted,
         buttonBackground: theme.secondaryFill,

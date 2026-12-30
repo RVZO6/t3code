@@ -315,6 +315,7 @@ private class TunnelWebViewHost(context: Context) : FrameLayout(context) {
   }
 
   private fun samplePageColor(view: WebView) {
+    // Painting a pixel turns any CSS color into RGB; computed styles keep oklch() and the like as written.
     val script = """
       (function(){
         var m = document.querySelector('meta[name="theme-color"]');
@@ -322,11 +323,20 @@ private class TunnelWebViewHost(context: Context) : FrameLayout(context) {
         if (!c) {
           c = getComputedStyle(document.body || document.documentElement).backgroundColor;
         }
-        return c || '';
+        if (!CSS.supports('color', c)) return '';
+        var canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 1;
+        var context = canvas.getContext('2d');
+        if (!context) return '';
+        context.fillStyle = c;
+        context.fillRect(0, 0, 1, 1);
+        var p = context.getImageData(0, 0, 1, 1).data;
+        if (p[3] < 3) return '';
+        return '#' + (0x1000000 + p[0] * 0x10000 + p[1] * 0x100 + p[2]).toString(16).slice(1);
       })();
     """.trimIndent()
     view.evaluateJavascript(script) { raw ->
-      val hex = parseJsColorToHex(raw)
+      val hex = raw?.removeSurrounding("\"")?.takeIf { it.startsWith("#") } ?: ""
       if (hex != lastPageColor) {
         lastPageColor = hex
         report(null)
@@ -334,26 +344,7 @@ private class TunnelWebViewHost(context: Context) : FrameLayout(context) {
     }
   }
 
-  private fun parseJsColorToHex(raw: String?): String {
-    val cleaned = raw?.trim()?.removeSurrounding("\"")?.trim() ?: return ""
-    if (cleaned.startsWith("#") && (cleaned.length == 7 || cleaned.length == 4)) {
-      return if (cleaned.length == 4) {
-        "#${cleaned[1]}${cleaned[1]}${cleaned[2]}${cleaned[2]}${cleaned[3]}${cleaned[3]}"
-      } else {
-        cleaned.lowercase()
-      }
-    }
-    val match = RGB_RE.matchEntire(cleaned) ?: return ""
-    val r = match.groupValues[1].toIntOrNull()?.coerceIn(0, 255) ?: return ""
-    val g = match.groupValues[2].toIntOrNull()?.coerceIn(0, 255) ?: return ""
-    val b = match.groupValues[3].toIntOrNull()?.coerceIn(0, 255) ?: return ""
-    val a = match.groupValues.getOrNull(4)?.toDoubleOrNull()
-    if (a != null && a <= 0.01) return ""
-    return String.format("#%02x%02x%02x", r, g, b)
-  }
-
   companion object {
     private const val SCROLL_STEP_DP = 24f
-    private val RGB_RE = Regex("^rgba?\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)(?:\\s*,\\s*([\\d.]+))?\\s*\\)$")
   }
 }
