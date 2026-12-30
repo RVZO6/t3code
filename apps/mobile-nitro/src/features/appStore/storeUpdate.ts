@@ -10,6 +10,7 @@ import { onAppStateChange } from "../../platform/deviceSignals.ts";
 import { openUrl, t3Platform } from "../../platform/native.ts";
 import { whenLaunchSettled } from "../../platform/startupTrace.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
+import { installNitroPlusUpdate, readNitroPlusUpdate } from "./nitroPlusUpdate.ts";
 
 export const storePlatform = Platform.OS === "ios" ? "ios" : "android";
 
@@ -20,10 +21,7 @@ export const storeUpdateAtom = Atom.make<string | null>(null).pipe(
 );
 
 async function readStoreUpdate(): Promise<string | null> {
-  if (Platform.OS === "android") {
-    const versionCode = await t3Platform().readPlayStoreUpdate();
-    return versionCode === undefined ? null : String(versionCode);
-  }
+  if (Platform.OS === "android") return readNitroPlusUpdate();
   const build = t3Platform().getAppBuild();
   return fetchAppStoreUpdate({
     bundleId: build.bundleId,
@@ -46,5 +44,6 @@ export function installStoreUpdateChecks(): () => void {
 }
 
 export function openStorePage(): void {
-  openUrl(storePageUrl(storePlatform));
+  if (Platform.OS === "android") void installNitroPlusUpdate();
+  else openUrl(storePageUrl(storePlatform));
 }
