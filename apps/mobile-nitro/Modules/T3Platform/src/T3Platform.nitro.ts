@@ -194,6 +194,9 @@ export declare class T3Platform extends HybridObject {
   /** The newer version code Google Play offers. Rejects when Play did not install the app. */
   readPlayStoreUpdate(): Promise<number | undefined>;
 
+  /** Personal build: see NitroPlusUpdater.kt. `onProgress` gets the downloaded fraction. */
+  installNitroPlusUpdate(planJson: string, onProgress: (fraction: number) => void): Promise<string>;
+
   /** Puts `text` on the clipboard, with a light haptic like apps/mobile's copyTextWithHaptic. */
   copyText(text: string): void;
 

@@ -36,7 +36,7 @@ const decodeLookup = Schema.decodeUnknownOption(
 );
 
 /** Compares dotted versions by number; a missing part counts as zero. */
-function isNewerVersion(version: string, than: string): boolean {
+export function isNewerVersion(version: string, than: string): boolean {
   const left = version.split(".").map(Number);
   const right = than.split(".").map(Number);
   for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
