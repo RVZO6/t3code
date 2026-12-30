@@ -14,3 +14,12 @@ subprojects {
     compilerOptions.freeCompilerArgs.add("-Xskip-metadata-version-check")
   }
 }
+
+project(":runtime") {
+  val nativePackages = rootProject.layout.projectDirectory.file("../.nitro/android/packages.json")
+  tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    // Patched pnpm packages move when their hashes change. Recompile from scratch when the native
+    // source roots change so Kotlin doesn't retain declarations from the previous package paths.
+    inputs.file(nativePackages).withPropertyName("nitroNativePackages")
+  }
+}
