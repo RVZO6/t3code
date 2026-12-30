@@ -30,6 +30,7 @@ import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { copyText, hitchRecorder, shareFile } from "../../ui/uikit.ts";
 import { WebView } from "../../ui/WebView.tsx";
+import { nitroPlusUpdateLabelAtom } from "../appStore/nitroPlusUpdate.ts";
 import { openStorePage, storePlatform, storeUpdateAtom } from "../appStore/storeUpdate.ts";
 import { ActionRow, ConfirmRow, Note, SettingsPage, TextBlock, ToggleRow } from "./controls.tsx";
 import { formatStartupCrashReport, type StartupCrashRecord } from "./crashLog.logic.ts";
@@ -43,6 +44,7 @@ export function AboutScreen() {
   const storeUpdate = useAtomValue(storeUpdateAtom);
   const versionTaps = useRef(0);
   const [commitShown, setCommitShown] = useState(false);
+  const nitroPlusLabel = useAtomValue(nitroPlusUpdateLabelAtom);
   const isAndroid = Platform.OS === "android";
   return (
     <SettingsPage>
@@ -79,7 +81,7 @@ export function AboutScreen() {
         {storeUpdate === null ? null : (
           <GroupedRow
             icon="arrow.down.circle"
-            title={m(msg("Update available"))}
+            title={nitroPlusLabel ?? m(msg("Update available"))}
             chevron
             onPress={openStorePage}
           />
