@@ -163,11 +163,17 @@ function withAlpha(color: string, alpha: number): string {
   return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
 }
 
+/** Opacity is ignored: roles such as the sheet are `rgba(…, 0.98)`. */
 function rgbChannels(color: string): readonly [number, number, number] | null {
   const match = /^#([\da-f]{2})([\da-f]{2})([\da-f]{2})(?:[\da-f]{2})?$/i.exec(color);
-  if (!match) return null;
-  const [, red = "0", green = "0", blue = "0"] = match;
-  return [Number.parseInt(red, 16), Number.parseInt(green, 16), Number.parseInt(blue, 16)];
+  if (match) {
+    const [, red = "0", green = "0", blue = "0"] = match;
+    return [Number.parseInt(red, 16), Number.parseInt(green, 16), Number.parseInt(blue, 16)];
+  }
+  const rgbFunction = RGB_FUNCTION.exec(color);
+  if (!rgbFunction) return null;
+  const [, red = "0", green = "0", blue = "0"] = rgbFunction;
+  return [rgbFunctionChannel(red), rgbFunctionChannel(green), rgbFunctionChannel(blue)];
 }
 
 /** Native chips require opaque hex; flatten translucent roles. */
