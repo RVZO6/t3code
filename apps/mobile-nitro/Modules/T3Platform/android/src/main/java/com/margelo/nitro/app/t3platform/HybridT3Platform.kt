@@ -82,6 +82,8 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -352,6 +354,14 @@ class HybridT3Platform : HybridT3PlatformSpec() {
       val info = AppUpdateManagerFactory.create(AndroidHost.context).appUpdateInfo.await()
       if (info.updateAvailability() != UpdateAvailability.UPDATE_AVAILABLE) return@async null
       info.availableVersionCode().toDouble()
+    }
+
+  override fun installNitroPlusUpdate(
+    planJson: String,
+    onProgress: Callback<(fraction: Double) -> Unit>,
+  ): Promise<String> =
+    Promise.async(CoroutineScope(Dispatchers.IO)) {
+      NitroPlusUpdater.install(AndroidHost.context, JSONObject(planJson)) { onProgress.callAndForget(it) }
     }
 
   private suspend fun <T> Task<T>.await(): T =
