@@ -121,7 +121,8 @@ export function useNewChatContext(draft: NewChatDraft) {
   const threads = useAtomValue(environmentThreadShells.navigationThreadShellsAtom);
   const fallbackProject = newChatFallbackProject({
     environmentId,
-    projects,
+    projects: environmentAllProjects,
+    scratchRoot: config?.scratchWorkspaceRoot,
     threads,
     useLastProject,
   });

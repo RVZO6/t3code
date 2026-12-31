@@ -43,17 +43,21 @@ export function readNewThreadProject(project: EnvironmentProject): EnvironmentPr
 
 /**
  * The project a draft without one opens on, from its environment's `projects`: the one with the
- * latest thread, else the first listed. Without `useLastProject`, only a sole project.
+ * latest thread, else the first listed. Without `useLastProject`, No project once the environment
+ * has created it, else only a sole project.
  */
 export function newChatFallbackProject(input: {
   readonly environmentId: EnvironmentId | null;
   readonly projects: ReadonlyArray<EnvironmentProject>;
+  readonly scratchRoot: string | null | undefined;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly useLastProject: boolean;
 }): EnvironmentProject | null {
-  const { environmentId, projects, threads, useLastProject } = input;
+  const { environmentId, scratchRoot, threads, useLastProject } = input;
   if (environmentId === null) return null;
-  if (!useLastProject) return projects.length === 1 ? (projects[0] ?? null) : null;
+  const scratch = input.projects.find((project) => isScratchProject(project, scratchRoot));
+  const projects = input.projects.filter((project) => !isScratchProject(project, scratchRoot));
+  if (!useLastProject) return scratch ?? (projects.length === 1 ? (projects[0] ?? null) : null);
   const latest = threads
     .filter((thread) => thread.environmentId === environmentId && thread.archivedAt === null)
     .toSorted((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt))[0];
@@ -85,9 +89,8 @@ export function readNewChatSeed(seed: NewChatSeed): NewChatSeed {
     ) ??
     newChatFallbackProject({
       environmentId,
-      projects: projects.filter(
-        (entry) => entry.environmentId === environmentId && !isScratchProject(entry, scratchRoot),
-      ),
+      projects: projects.filter((entry) => entry.environmentId === environmentId),
+      scratchRoot,
       threads: appAtomRegistry.get(environmentThreadShells.navigationThreadShellsAtom),
       useLastProject: readPreferences().useLastProjectForNewThreads,
     });
