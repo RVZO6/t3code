@@ -742,7 +742,9 @@ function pickerOptions(selectionLimit: number, maxVideoBytes = 0) {
 
 function readFileLimit(environmentId: EnvironmentId): number | null {
   const config = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
-  return config === null ? PROVIDER_SEND_TURN_MAX_FILE_BYTES : (readFileUploadLimit(environmentId, config) ?? null);
+  return config === null
+    ? PROVIDER_SEND_TURN_MAX_FILE_BYTES
+    : (readFileUploadLimit(environmentId, config) ?? null);
 }
 
 const ATTACHMENT_LIMIT_MESSAGE = msg`You can attach up to ${{ max: PROVIDER_SEND_TURN_MAX_ATTACHMENTS }} attachments per message.`;
@@ -927,10 +929,7 @@ async function importPastedImages(
   for (const picked of result.attachments) {
     const kind = picked.kind === "image" ? "image" : "file";
     const name = pastedFileName(picked.name) ?? picked.name;
-    const limit =
-      kind === "image"
-        ? PROVIDER_SEND_TURN_MAX_IMAGE_BYTES
-        : (fileLimit ?? 0);
+    const limit = kind === "image" ? PROVIDER_SEND_TURN_MAX_IMAGE_BYTES : (fileLimit ?? 0);
     const problem =
       kind === "file" && fileLimit === null
         ? mNow(msg("This server does not support file attachments."))
