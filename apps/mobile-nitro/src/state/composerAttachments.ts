@@ -51,7 +51,6 @@ import {
   type PastedTextAttachmentSource,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
-  PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
   PROVIDER_SEND_TURN_SUPPORTED_IMAGE_MIME_TYPES,
 } from "@t3tools/contracts/chatAttachment";
@@ -257,6 +256,15 @@ function readFileUploadLimit(environmentId: EnvironmentId, config: UploadConfig)
   return fileUploadLimit(
     config,
     appAtomRegistry.get(environmentSession.preparedConnectionValueAtom(environmentId)),
+  );
+}
+
+/** Copy at least the standard cap because the draft may move while the picker is open. */
+function readImportLimit(environmentId: EnvironmentId): number {
+  const config = appAtomRegistry.get(serverEnvironment.configValueAtom(environmentId));
+  return Math.max(
+    PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+    readFileUploadLimit(environmentId, config) ?? 0,
   );
 }
 
@@ -1131,7 +1139,7 @@ async function importPickedAttachments(
   // A draft can move to a different server while the picker is open.
   const options = pickerOptions(
     source === "files" ? draftSlots : remaining,
-    source === "camera" ? (uploadLimit ?? 0) : PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES,
+    source === "camera" ? (uploadLimit ?? 0) : readImportLimit(environmentId),
   );
   let result: Awaited<ReturnType<T3UIKit["pickMedia"]>>;
   try {
@@ -1223,7 +1231,7 @@ async function importSharedAttachments(
     // The draft may move to a server that takes more, so its limit applies after the copy.
     result = await picker.importAttachmentFiles(
       input.fileURLs.slice(0, remaining),
-      pickerOptions(remaining, PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES),
+      pickerOptions(remaining, readImportLimit(input.environmentId)),
     );
   } catch {
     if (!readTarget()) return { addedCount: 0, warnings: [] };

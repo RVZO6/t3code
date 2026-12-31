@@ -11,6 +11,7 @@ import {
 import {
   ChatAttachmentId,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
+  PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES,
 } from "@t3tools/contracts/chatAttachment";
 import { ComposerContextId } from "@t3tools/contracts/composerContext";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
@@ -569,6 +570,43 @@ it("holds files to the limits of the server their thread moved to while they wer
         maxVideoBytes: PROVIDER_SEND_TURN_MAX_FILE_BYTES,
       });
     }
+  }
+});
+
+it("allows large files on direct routes when picking or sharing", async () => {
+  const { environmentId } = environment("tailnet", "connected", {
+    environment: {
+      capabilities: {
+        fileAttachments: { maxUploadBytes: PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES },
+      },
+    },
+  });
+  for (const [copy, start] of [
+    [
+      pickDocuments,
+      () =>
+        pickDraftAttachments({
+          key: "large-pick",
+          environmentId,
+          source: "files",
+          readExistingCount: () => 0,
+        }),
+    ],
+    [
+      importAttachmentFiles,
+      () =>
+        addSharedAttachmentFiles({
+          key: "large-share",
+          environmentId,
+          fileURLs: ["file:///tmp/large"],
+        }),
+    ],
+  ] as const) {
+    copy.mockResolvedValueOnce({ attachments: [], failedNames: [] });
+    await start();
+    expect(copy.mock.lastCall?.at(-1)).toMatchObject({
+      maxVideoBytes: PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES,
+    });
   }
 });
 
