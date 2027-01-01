@@ -682,7 +682,7 @@ private constructor(
     leading.forEach(::addAction)
     if (filters.isNotEmpty()) {
       val filterIconName = if (filterCustomized) "ic_t3_filter_filled" else "ic_t3_filter"
-      tintedIcon(context, filterIconName, iconTint)?.let { icon ->
+      tintedIcon(context, filterIconName, if (filterCustomized) palette.actionBg else iconTint)?.let { icon ->
         group.addIcon(icon, "Filter") { segment ->
           T3Menu.show(segment, filterMenuSections(filters.toList()), gravity = Gravity.END) { id ->
             onFilterSelected?.callAndForget(id)

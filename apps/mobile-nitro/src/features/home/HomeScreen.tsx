@@ -167,6 +167,7 @@ import { useTouchStart } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { impactHaptic, isListScrolling, waitForScrollIdle } from "../../ui/uikit.ts";
 import { reviewPrompt } from "../appStore/reviewPrompt.ts";
+import { useHideOfflineMachines } from "../nitroPlus/hideOfflineMachines.ts";
 import { HostPressurePill } from "./HostPressurePill.tsx";
 import * as Actions from "./threadListActions.ts";
 import { ThreadListSelectionBar } from "./ThreadListSelectionBar.tsx";
@@ -727,6 +728,11 @@ function ChatsContent() {
     )
       ? savedFilters.environmentId
       : "all";
+  const { hiddenIds, listedThreads, hiddenFilters } = useHideOfflineMachines(
+    threads,
+    environmentFilter,
+    focused,
+  );
   const projectGroupingMode = preferences.projectGroupingMode;
   const projectScopes = useMemo(
     () =>
@@ -882,7 +888,7 @@ function ChatsContent() {
   const environmentCount = environments.length;
   const searchEnvironmentLabelById = environmentCount > 1 ? labelByEnvironmentId : undefined;
   const { search: threadSearch, searchMatches } = useThreadListSearchMatches({
-    threads,
+    threads: listedThreads,
     environmentIds: searchEnvironmentIds,
     projectRefs,
     query,
@@ -994,10 +1000,12 @@ function ChatsContent() {
     () =>
       resolveOlderSettledScopes({
         environmentIds:
-          environmentFilter === "all" ? [...settlementEnvironmentIds] : [environmentFilter],
+          environmentFilter === "all"
+            ? [...settlementEnvironmentIds].filter((id) => !hiddenIds.has(id))
+            : [environmentFilter],
         projectRefs,
       }),
-    [environmentFilter, projectRefs, settlementEnvironmentIds],
+    [environmentFilter, hiddenIds, projectRefs, settlementEnvironmentIds],
   );
   const olderSettledShelf = useOlderSettledShelf({
     scopes: olderSettledScopes,
@@ -1025,7 +1033,7 @@ function ChatsContent() {
     () =>
       buildThreadListItems({
         pendingOrder,
-        threads,
+        threads: listedThreads,
         environmentId: environmentFilter === "all" ? null : environmentFilter,
         projectRefs,
         searchQuery: query,
@@ -1050,7 +1058,7 @@ function ChatsContent() {
       }),
     [
       pendingOrder,
-      threads,
+      listedThreads,
       environmentFilter,
       projectRefs,
       query,
@@ -1733,7 +1741,8 @@ function ChatsContent() {
     changeQuery(text);
   };
   // Android keeps Environment and Project in this menu; iOS shows them as chips above the list.
-  const headerFilterGroups = Platform.OS === "android" && environmentCount > 0 ? chipGroups : [];
+  const headerFilterGroups =
+    Platform.OS === "android" && environmentCount > 0 ? [...chipGroups, ...hiddenFilters] : [];
   const openEnvironments = () =>
     openAppLink({ kind: "settings", screen: { name: "Environments" } });
   const openAddEnvironment = () =>

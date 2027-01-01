@@ -38,7 +38,6 @@ import {
   requestNotificationPermission,
 } from "../notifications/pushRegistration.ts";
 import { ActionRow, Note, SettingsPage, ToggleRow } from "./controls.tsx";
-import { OfficialNotificationsSection } from "./OfficialNotificationsSection.tsx";
 import { ScopedSettingSwitch } from "./ScopedSettingSwitch.tsx";
 import { openAccount } from "./T3ConnectProfilePage.tsx";
 
@@ -389,7 +388,6 @@ export function NotificationsScreen() {
           {m(msg`Sign in to ${{ product: "T3 Connect" }} to receive notifications on this device.`)}
         </Note>
       ) : null}
-      <OfficialNotificationsSection />
     </SettingsPage>
   );
 }
