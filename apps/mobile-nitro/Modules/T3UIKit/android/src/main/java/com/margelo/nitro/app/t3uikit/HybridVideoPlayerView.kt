@@ -20,6 +20,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.RecyclerView
@@ -223,6 +224,16 @@ private class VideoPlayerHostView(context: Context) : FrameLayout(context), Play
         .setSeekBackIncrementMs(SEEK_STEP_MS)
         .setSeekForwardIncrementMs(SEEK_STEP_MS)
         .setHandleAudioBecomingNoisy(true)
+        .setLoadControl(
+          DefaultLoadControl.Builder()
+            .setBufferDurationsMsForStreaming(
+              DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
+              DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
+              DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
+              BUFFER_AFTER_STALL_MS,
+            )
+            .build()
+        )
         .build()
     player = next
     applyAudio(next)
@@ -286,6 +297,8 @@ private class VideoPlayerHostView(context: Context) : FrameLayout(context), Play
     // Agents' clips are often shorter than the default 15 second skip.
     const val SEEK_STEP_MS = 5_000L
     const val CONTROLS_TIMEOUT_MS = 3_000
+    // Media3 waits for 2 seconds, so a slow connection stalls again at once.
+    const val BUFFER_AFTER_STALL_MS = 10_000
     val MOVIE_AUDIO: AudioAttributes =
       AudioAttributes.Builder()
         .setUsage(C.USAGE_MEDIA)
