@@ -25,6 +25,7 @@ final class HybridMenuButton: HybridMenuButtonSpec {
   var disabled: Bool = false {
     didSet { view.isEnabled = !disabled }
   }
+  var hidesHighlight: Bool = false
 
   func setOnSelect(listener: (any Callback<(String), Void>)?) throws {
     view.onSelect = listener

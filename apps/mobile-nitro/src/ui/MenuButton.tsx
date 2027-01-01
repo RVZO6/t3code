@@ -12,6 +12,7 @@ interface NativeProps extends SharedViewProps {
   accessibilityTitle?: string;
   opensOnLongPress?: boolean;
   disabled?: boolean;
+  hidesHighlight?: boolean;
 }
 
 declare module "nitro-ui-renderer" {
@@ -34,6 +35,9 @@ const NativeMenuButton = registerView("MenuButton", () => new MenuButton(), {
   disabled: (view, value) => {
     view.disabled = value ?? false;
   },
+  hidesHighlight: (view, value) => {
+    view.hidesHighlight = value ?? false;
+  },
 });
 
 export type MenuItem = NavigationFilter;
@@ -46,6 +50,7 @@ export function MenuOverlay(props: {
   readonly items: ReadonlyArray<MenuItem>;
   readonly onSelect: (id: string) => void;
   readonly onPress?: () => void;
+  readonly hidesHighlight?: boolean;
   readonly accessibilityTitle?: string;
 }) {
   const handlers = useRef({ onSelect: props.onSelect, onPress: props.onPress });
@@ -66,6 +71,7 @@ export function MenuOverlay(props: {
       items={props.items}
       accessibilityTitle={props.accessibilityTitle ?? ""}
       opensOnLongPress={props.onPress !== undefined}
+      hidesHighlight={props.hidesHighlight}
       layout={OVERLAY_LAYOUT}
       ref={ref}
     />

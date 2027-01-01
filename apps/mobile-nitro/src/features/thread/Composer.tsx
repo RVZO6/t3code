@@ -385,6 +385,7 @@ function SendButton(props: {
         props.enabled && props.busy !== true && presentation.alternate !== null ? (
           <MenuOverlay
             accessibilityTitle={m(msg("Choose how to send this message"))}
+            hidesHighlight
             items={actions.map((action) => ({
               id: action,
               title: m(FOLLOW_UP_ACTION_LABEL[action]),

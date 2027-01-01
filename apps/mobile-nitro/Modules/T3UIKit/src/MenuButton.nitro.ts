@@ -19,6 +19,8 @@ export declare class MenuButton extends View {
   opensOnLongPress: boolean;
   /** Ignores touches, and is read as a disabled button. */
   disabled: boolean;
+  /** Android only: no ripple, and no highlight while the menu is open. */
+  hidesHighlight: boolean;
   setOnSelect(listener: ((id: string) => void) | undefined): void;
   setOnPress(listener: (() => void) | undefined): void;
 }
