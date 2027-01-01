@@ -30,6 +30,7 @@ import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { NavigationBar, useSearchField } from "../../ui/NavigationBar.tsx";
 import { useListBottomPadding } from "../../ui/bottomInsets.ts";
 import { useTheme } from "../../ui/theme.ts";
+import { matchesNitroPlus, NitroPlusSection } from "../nitroPlus/NitroPlusSection.tsx";
 import { NOT_AVAILABLE_YET } from "./controls.tsx";
 import { useSettingsEnvironmentMenu } from "./EnvironmentPicker.tsx";
 import { NAVIGATION_TAB_ICONS } from "./NavigationTabsScreen.tsx";
@@ -635,6 +636,7 @@ export function SettingsScreen() {
     () => (query.trim() === "" ? allSections : filterSettingsSections(allSections, query, m)),
     [allSections, query, m],
   );
+  const showsNitroPlus = matchesNitroPlus(query, m);
 
   const page = (
     <View layout={{ flex: 1 }}>
@@ -656,7 +658,7 @@ export function SettingsScreen() {
         paddingHorizontal={inSidebar ? rem(1.25) : 16}
         background={inSidebar ? theme.drawer : theme.screen}
       >
-        {sections.length === 0 ? (
+        {sections.length === 0 && !showsNitroPlus ? (
           <Text
             key="empty"
             fontSize={15}
@@ -703,6 +705,7 @@ export function SettingsScreen() {
             </GroupedSection>
           ))
         )}
+        {showsNitroPlus ? <NitroPlusSection key="nitro-plus" /> : null}
       </ScrollPage>
     </View>
   );

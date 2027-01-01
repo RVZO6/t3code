@@ -250,6 +250,8 @@ const NavigationTabSchema = Schema.Literals(NAVIGATION_TAB_ORDER);
 const ThreadRowLayoutSchema = Schema.Record(Schema.String, Schema.Array(Schema.String));
 
 const Preferences = Schema.Struct({
+  /** Nitro+ only. */
+  hideOfflineMachines: Schema.optionalKey(Schema.Boolean),
   /** The client `language` setting: a locale code or "system", as apps/mobile saves it. */
   language: Schema.String,
   theme: ThemePreference,
@@ -485,6 +487,7 @@ export function decodePreferences(raw: string | undefined): Preferences {
       ? normalizeCodeFontSize(rawCodeSize)
       : null;
   return {
+    ...(record.hideOfflineMachines === true ? { hideOfflineMachines: true } : {}),
     language: stringOr(record.language, DEFAULT_PREFERENCES.language),
     theme: fieldOr(ThemePreference, record.theme, DEFAULT_PREFERENCES.theme),
     lightThemeId: fieldOr(ThemeId, record.lightThemeId, DEFAULT_PREFERENCES.lightThemeId),
