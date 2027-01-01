@@ -32,6 +32,12 @@ private constructor(
       nativeState.view.isEnabled = !value
     }
 
+  override var hidesHighlight: Boolean = false
+    set(value) {
+      field = value
+      nativeState.view.foreground = if (value) null else feedback.drawable
+    }
+
   private var onSelectListener: Callback<(id: String) -> Unit>? = null
   private var onPressListener: Callback<() -> Unit>? = null
 
