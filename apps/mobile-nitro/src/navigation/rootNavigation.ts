@@ -29,6 +29,7 @@ import { selectForgeList } from "../features/forge/forgeList.tsx";
 import type { TabRoutes } from "../routes.ts";
 import { environmentCatalog, environmentPresentations } from "../state/environments.ts";
 import { beginNewChat } from "../state/newChat.ts";
+import { readPreferences } from "../state/preferences.ts";
 import { appAtomRegistry } from "../state/registry.ts";
 import { environmentProjects, environmentThreadShells } from "../state/threads.ts";
 import { setComposeTabHidden } from "../ui/uikit.ts";
@@ -234,11 +235,24 @@ export function toggleActiveInspector(): boolean {
   return true;
 }
 
-/** Navigates to NewChat using the already-prepared `newChatDraftAtom`. */
-export function openNewChatWithDraft(): void {
+function openNewChatScreen(name: "NewChat" | "NewChatProject"): void {
   if (container === null || !container.isReady()) return;
   const targetTab: keyof TabRoutes = hasTab("Chats") ? "Chats" : "SettingsTab";
-  showDetailInTab(targetTab, { name: "NewChat" }, [], (route) => route.name === "NewChat");
+  showDetailInTab(targetTab, { name }, [], (route) => route.name === name);
+}
+
+/** Navigates to NewChat using the already-prepared `newChatDraftAtom`. */
+export function openNewChatWithDraft(): void {
+  openNewChatScreen("NewChat");
+}
+
+/** Starts a new chat with nothing chosen yet: on the project picker when Use last project is off. */
+export function openNewChat(): void {
+  beginNewChat();
+  const picks =
+    !readPreferences().useLastProjectForNewThreads &&
+    appAtomRegistry.get(environmentCatalog.catalogValueAtom).entries.size > 0;
+  openNewChatScreen(picks ? "NewChatProject" : "NewChat");
 }
 
 /** Opens Arrange threads in Chats, or in Settings when Chats is in the overflow. */
@@ -480,14 +494,14 @@ export function openAppLink(link: AppLink): void {
       return;
     }
     case "new-chat":
+      if (!link.promptSearch) {
+        openNewChat();
+        return;
+      }
       beginNewChat();
-      if (link.promptSearch) {
-        takeNewTaskPromptLink(link.promptSearch);
-      }
+      takeNewTaskPromptLink(link.promptSearch);
       openNewChatWithDraft();
-      if (link.promptSearch) {
-        resolvePendingNewTaskPromptLink(promptLinkNav);
-      }
+      resolvePendingNewTaskPromptLink(promptLinkNav);
       return;
     case "thread":
     case "thread-review":
