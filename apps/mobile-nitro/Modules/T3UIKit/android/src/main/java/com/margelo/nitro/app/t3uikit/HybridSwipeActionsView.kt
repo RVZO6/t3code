@@ -235,12 +235,23 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
     private var slide: ValueAnimator? = null
     /** The list's update moved the rows; rows it left where they were (a shelf pinned below) are its call. */
     private var landed = false
+    // The list reuses its rows' views, and nothing else clears a translation left on one.
+    private val recycled = object : View.OnAttachStateChangeListener {
+      override fun onViewAttachedToWindow(view: View) = Unit
+      override fun onViewDetachedFromWindow(view: View) {
+        rows.removeAll { (row, _) -> row === view }
+        reset(view)
+      }
+    }
     private val giveUp = Runnable { if (!landed && gapClose === this) closeAnimated() else release(restore = false) }
 
     init {
       for (i in 0 until list.childCount) {
         val row = list.getChildAt(i)
-        if (row !== cell && row.top >= cell.bottom) rows += row to row.top
+        if (row !== cell && row.top >= cell.bottom) {
+          rows += row to row.top
+          row.addOnAttachStateChangeListener(recycled)
+        }
       }
       slide = animateProgress(1f) { if (landed) release(restore = false) }
       list.viewTreeObserver.addOnGlobalLayoutListener(this)
@@ -264,14 +275,18 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
         start()
       }
 
+    private fun reset(row: View) {
+      row.removeOnAttachStateChangeListener(recycled)
+      row.translationY = 0f
+    }
+
     private fun place() {
-      rows.removeAll { (row, _) -> row.parent !== list }
       if (!landed && rows.any { (row, top) -> row.top != top }) {
         landed = true
         list.removeCallbacks(giveUp)
         rows.removeAll { (row, top) ->
           val unmoved = row.top == top
-          if (unmoved) row.translationY = 0f
+          if (unmoved) reset(row)
           unmoved
         }
       }
@@ -289,22 +304,27 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
       slide?.cancel()
       slide = null
       if (gapClose === this) gapClose = null
-      if (restore) {
-        // Back down to where the rows were, then nothing is left to track.
-        val tracked = ArrayList(rows)
-        ValueAnimator.ofFloat(progress, 0f).apply {
-          duration = GAP_CLOSE_MS
-          interpolator = STANDARD_EASING
-          addUpdateListener { anim ->
-            val p = anim.animatedValue as Float
-            for ((row, top) in tracked) if (row.parent === list) row.translationY = top - height * p - row.top
-          }
-          start()
-        }
-      } else {
-        for ((row, _) in rows) if (row.parent === list) row.translationY = 0f
+      if (!restore) {
+        for ((row, _) in rows) reset(row)
+        rows.clear()
+        return
       }
-      rows.clear()
+      // Back to wherever the list has the rows by now, which may not be where the swipe found them.
+      val offsets = rows.associate { (row, _) -> row to row.translationY }
+      ValueAnimator.ofFloat(1f, 0f).apply {
+        duration = GAP_CLOSE_MS
+        interpolator = STANDARD_EASING
+        addUpdateListener { anim ->
+          for ((row, _) in rows) row.translationY = offsets.getValue(row) * (anim.animatedValue as Float)
+        }
+        addListener(object : AnimatorListenerAdapter() {
+          override fun onAnimationEnd(animation: Animator) {
+            for ((row, _) in rows) reset(row)
+            rows.clear()
+          }
+        })
+        start()
+      }
     }
   }
 
@@ -404,9 +424,8 @@ private class SwipeActionsHostView(context: Context) : NitroViewGroup(context) {
 
   override fun onDetachedFromWindow() {
     super.onDetachedFromWindow()
-    gapClose = null
-    springAnim?.cancel()
-    flyAnim?.cancel()
+    // A row scrolled away mid-swipe can come back without a new resetKey.
+    resetSnap()
     iconAnim?.cancel()
   }
 
