@@ -20,7 +20,7 @@ import { msg } from "gt-i18n";
 import type { StackNavigationProp } from "nitro-ui-navigation";
 
 import { m } from "../../i18n/messages.ts";
-import { openAppLink } from "../../navigation/rootNavigation.ts";
+import { openNewChatWithDraft } from "../../navigation/rootNavigation.ts";
 import { openUrl } from "../../platform/native.ts";
 import { beginNewChat, newChatDraftAtom, selectNewChatProject } from "../../state/newChat.ts";
 import { projectEnvironment } from "../../state/projects.ts";
@@ -150,9 +150,10 @@ export function openNewChatOnProject(
   }
   const firstAddProject = routes.findIndex((route) => route.name.startsWith("AddProject"));
   if (firstAddProject > 0) navigation.pop(routes.length - firstAddProject);
-  openAppLink({ kind: "new-chat" });
+  beginNewChat();
   selectNewChatProject(ref.environmentId, ref.projectId);
   applyPrompt();
+  openNewChatWithDraft();
 }
 
 /**

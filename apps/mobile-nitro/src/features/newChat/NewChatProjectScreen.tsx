@@ -203,13 +203,18 @@ function ProjectPicker(props: { readonly draft: NewChatDraft }) {
     dismissKeyboard();
     navigation.push("AddProject", environmentId === null ? undefined : { environmentId });
   };
+  // A new chat can start on this picker, with no draft screen underneath.
+  const showDraft = () => {
+    if (navigation.getState().routes.some((route) => route.name === "NewChat")) navigation.goBack();
+    else navigation.replace("NewChat");
+  };
   const choose = (picked: EnvironmentProject) => {
     const project = readNewThreadProject(picked);
     pendingScratchRef.current?.abort();
     pendingScratchRef.current = null;
     dismissKeyboard();
     selectNewChatProject(project.environmentId, project.id);
-    navigation.goBack();
+    showDraft();
   };
   const startScratch = async () => {
     if (
@@ -249,7 +254,8 @@ function ProjectPicker(props: { readonly draft: NewChatDraft }) {
       baseBranch: null,
       repositories: null,
     });
-    navigation.goBack();
+    dismissKeyboard();
+    showDraft();
   };
 
   return (
