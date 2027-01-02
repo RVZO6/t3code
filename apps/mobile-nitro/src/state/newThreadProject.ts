@@ -8,6 +8,7 @@ import type {
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import * as Atom from "effect/reactivity/Atom";
 
 import { environmentCatalog } from "./environments.ts";
 import { readPreferences } from "./preferences.ts";
@@ -16,8 +17,43 @@ import {
   connectedEnvironmentIdsAtom,
   environmentOperateScopesAtom,
   environmentServerConfigsAtom,
+  workspaceConnections,
 } from "./threadList.ts";
 import { environmentProjects, environmentThreadShells } from "./threads.ts";
+
+/** Every enabled environment, as apps/mobile's new task offers; an offline one queues the thread. */
+export const newChatTargetsAtom = Atom.make((get) =>
+  get(workspaceConnections.environmentsAtom).flatMap((environment) =>
+    environment.isEnabled
+      ? [
+          {
+            environmentId: environment.environmentId,
+            label: environment.environmentLabel,
+            connected: environment.connectionState === "connected",
+            pinned: environment.isPinned,
+          },
+        ]
+      : [],
+  ),
+).pipe(Atom.withLabel("nitro:new-chat-targets"));
+
+/** The machine a draft runs on: its own while that is offered, else the first connected, else the first. */
+export function newChatTarget<
+  Target extends { readonly environmentId: EnvironmentId; readonly connected: boolean },
+>(
+  environmentId: EnvironmentId | null,
+  targets: ReadonlyArray<Target>,
+  catalogIds: Iterable<EnvironmentId>,
+): Target | null {
+  const targetById = new Map(targets.map((entry) => [entry.environmentId, entry]));
+  const defaultTargets = [...catalogIds].flatMap((id) => targetById.get(id) ?? []);
+  return (
+    (environmentId !== null ? targetById.get(environmentId) : undefined) ??
+    defaultTargets.find((entry) => entry.connected) ??
+    defaultTargets[0] ??
+    null
+  );
+}
 
 /** Where a new thread opens when the user named `project` but not a machine. */
 export function readNewThreadProject(project: EnvironmentProject): EnvironmentProject {
@@ -69,23 +105,29 @@ interface NewChatSeed {
   readonly projectId: EnvironmentProject["id"] | null;
 }
 
-/** `seed`, moved to another machine when the project the draft would open on has no provider. */
+/**
+ * `seed` on the machine the draft will show, since text and files are saved under it. Moved to
+ * another when the project the draft would open on has no provider.
+ */
 export function readNewChatSeed(seed: NewChatSeed): NewChatSeed {
   const projects = appAtomRegistry.get(environmentProjects.projectsAtom);
-  const connectedIds = appAtomRegistry.get(connectedEnvironmentIdsAtom);
   const environmentId =
-    seed.environmentId ??
-    [...appAtomRegistry.get(environmentCatalog.catalogValueAtom).entries.keys()].find((id) =>
-      connectedIds.includes(id),
-    ) ??
-    null;
+    newChatTarget(
+      seed.environmentId,
+      appAtomRegistry.get(newChatTargetsAtom),
+      appAtomRegistry.get(environmentCatalog.catalogValueAtom).entries.keys(),
+    )?.environmentId ?? seed.environmentId;
+  const shown = {
+    environmentId,
+    projectId: environmentId === seed.environmentId ? seed.projectId : null,
+  };
   const scratchRoot =
     environmentId === null
       ? undefined
       : appAtomRegistry.get(environmentServerConfigsAtom).get(environmentId)?.scratchWorkspaceRoot;
   const project =
     projects.find(
-      (entry) => entry.environmentId === seed.environmentId && entry.id === seed.projectId,
+      (entry) => entry.environmentId === environmentId && entry.id === shown.projectId,
     ) ??
     newChatFallbackProject({
       environmentId,
@@ -94,7 +136,7 @@ export function readNewChatSeed(seed: NewChatSeed): NewChatSeed {
       threads: appAtomRegistry.get(environmentThreadShells.navigationThreadShellsAtom),
       useLastProject: readPreferences().useLastProjectForNewThreads,
     });
-  if (project === null) return seed;
+  if (project === null) return shown;
   const target = readNewThreadProject(project);
-  return target === project ? seed : { environmentId: target.environmentId, projectId: target.id };
+  return target === project ? shown : { environmentId: target.environmentId, projectId: target.id };
 }

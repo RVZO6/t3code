@@ -100,7 +100,7 @@ async function presentShare(share: ParsedIncomingShare): Promise<boolean> {
   if (appAtomRegistry.get(activeNavigationRouteAtom).name !== "NewChat" || draft === null) {
     beginNewChat();
     // Keep the environment the sent draft was on, which the share would have used before.
-    if (sending?.environmentId && appAtomRegistry.get(newChatDraftAtom)?.environmentId === null) {
+    if (sending?.environmentId && appAtomRegistry.get(newChatDraftAtom)?.projectId === null) {
       updateNewChat({ environmentId: sending.environmentId });
     }
     draft = appAtomRegistry.get(newChatDraftAtom);
