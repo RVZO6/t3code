@@ -110,7 +110,7 @@ export function CompactBeforeSendControl(props: {
         paddingRight: 6,
         flexShrink: 0,
       }}
-      style={{ opacity: props.enabled ? 1 : 0.45 }}
+      style={{ opacity: props.enabled ? 1 : 0.45, cornerRadius: 20 }}
     >
       <Icon
         name="arrow.down.right.and.arrow.up.left"

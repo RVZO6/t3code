@@ -292,6 +292,8 @@ function RoundButton(props: {
     justifyContent: "center",
     alignItems: "center",
   } as const;
+  // Android's press highlight takes the touch target's corners.
+  const style = { cornerRadius: BUTTON / 2 };
   const content = (
     <>
       {props.filled || (secondary && !busy) ? (
@@ -340,7 +342,7 @@ function RoundButton(props: {
   // recognizer every touch its children take, so a Pressable here would press a second time.
   if (props.menu) {
     return (
-      <View layout={layout}>
+      <View layout={layout} style={style}>
         {content}
         {props.menu}
       </View>
@@ -353,6 +355,7 @@ function RoundButton(props: {
       }}
       accessibilityTitle={props.title}
       layout={layout}
+      style={style}
     >
       {content}
     </Pressable>
@@ -537,6 +540,7 @@ function ComposerNotice(props: {
           onPress={props.onDismiss}
           accessibilityTitle={m(msg("Dismiss message"))}
           layout={{ width: 32, height: 32, justifyContent: "center", alignItems: "center" }}
+          style={{ cornerRadius: 16 }}
         >
           <Icon name="xmark" size={11} color={theme.secondary} />
         </Pressable>
@@ -574,6 +578,7 @@ function ModelChip(props: {
         flexShrink: props.compact ? 0 : 1,
         minWidth: 0,
       }}
+      style={{ cornerRadius: BUTTON / 2 }}
     >
       {summary.driver === null ? null : (
         <ProviderInstanceIcon
@@ -2150,6 +2155,7 @@ export const Composer = memo(function Composer(props: {
               endQueuedRunEdit(props.threadRef);
             }}
             layout={{ height: 36, justifyContent: "center", paddingLeft: 8, paddingRight: 8 }}
+            style={{ cornerRadius: 18 }}
           >
             <Text
               fontSize={15}
