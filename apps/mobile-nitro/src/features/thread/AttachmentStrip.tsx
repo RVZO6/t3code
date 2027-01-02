@@ -73,6 +73,7 @@ export function AttachButton(props: {
         justifyContent: "center",
         alignItems: "center",
       }}
+      style={{ cornerRadius: props.size / 2 }}
     >
       <Icon name="plus" size={20} color={props.enabled ? theme.foreground : theme.tertiary} />
       {props.enabled ? (
