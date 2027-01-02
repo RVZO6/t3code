@@ -709,7 +709,16 @@ export function useUsageLimitBlocks(props: {
       });
     }
     return blocks;
-  }, [enabled, presentations, selectedEnvironmentIds, now, m, failedLabels, theme.secondary, environmentIds]);
+  }, [
+    enabled,
+    presentations,
+    selectedEnvironmentIds,
+    now,
+    m,
+    failedLabels,
+    theme.secondary,
+    environmentIds,
+  ]);
 }
 
 export function ManageUsage(props: { readonly url: string }) {
