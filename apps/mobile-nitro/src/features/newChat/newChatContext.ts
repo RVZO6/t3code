@@ -21,11 +21,14 @@ import {
   type NewChatDraft,
   projectSettingsOf,
 } from "../../state/newChat.ts";
-import { newChatFallbackProject } from "../../state/newThreadProject.ts";
+import {
+  newChatFallbackProject,
+  newChatTarget,
+  newChatTargetsAtom,
+} from "../../state/newThreadProject.ts";
 import { preferencesAtom } from "../../state/preferences.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
-import { workspaceConnections } from "../../state/threadList.ts";
 import { environmentProjects, environmentThreadShells } from "../../state/threads.ts";
 import { vcsEnvironment } from "../../state/vcs.ts";
 
@@ -36,22 +39,6 @@ const NO_RESULT = Atom.make(AsyncResult.initial<never>()).pipe(
 const NO_PROJECT_WORKSPACE_MODE = Atom.make("local" as const).pipe(
   Atom.withLabel("nitro:new-chat:no-project-workspace-mode"),
 );
-
-/** Every enabled environment, as apps/mobile's new task offers; an offline one queues the thread. */
-export const newChatTargetsAtom = Atom.make((get) =>
-  get(workspaceConnections.environmentsAtom).flatMap((environment) =>
-    environment.isEnabled
-      ? [
-          {
-            environmentId: environment.environmentId,
-            label: environment.environmentLabel,
-            connected: environment.connectionState === "connected",
-            pinned: environment.isPinned,
-          },
-        ]
-      : [],
-  ),
-).pipe(Atom.withLabel("nitro:new-chat-targets"));
 
 /**
  * The project's tracked Git folders a new worktree can take, like apps/mobile's
@@ -100,16 +87,7 @@ export function useNewChatContext(draft: NewChatDraft) {
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
   const targets = useAtomValue(newChatTargetsAtom);
   const allProjects = useAtomValue(environmentProjects.projectsAtom);
-  const targetById = new Map(targets.map((entry) => [entry.environmentId, entry]));
-  const defaultTargets = [...catalog.entries.keys()].flatMap((id) => {
-    const entry = targetById.get(id);
-    return entry !== undefined ? [entry] : [];
-  });
-  const target =
-    (draft.environmentId !== null ? targetById.get(draft.environmentId) : undefined) ??
-    defaultTargets.find((entry) => entry.connected) ??
-    defaultTargets[0] ??
-    null;
+  const target = newChatTarget(draft.environmentId, targets, catalog.entries.keys());
   const environmentId = target?.environmentId ?? null;
   const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
   const environmentAllProjects = allProjects.filter(
